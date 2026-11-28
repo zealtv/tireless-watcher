@@ -1,0 +1,19 @@
+# command: codex
+# title: codex -m gpt-6.1-sol -c model_reasoning_effort=low
+# want: waiting
+# source: SYNTHETIC, not recorded: no real Codex approval prompt, WORKER WAITING marker or background wait has been recorded yet. Built only from the strings pane-watch and ai-kit harness-lessons.md record. UNVERIFIED against a live Codex screen.
+---
+Reading the repository layout.
+
+• Working (30s • esc to interrupt)
+
+  Would you like to run the following command?
+
+  Reason: needs network access to fetch the module
+
+  $ go get example.invalid/module
+
+  Yes, proceed (y)
+  No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

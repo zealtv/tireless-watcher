@@ -1,0 +1,5 @@
+.groundhog/out/
+.groundhog/fired/
+.groundhog/runtime/
+.scratch/
+bin/

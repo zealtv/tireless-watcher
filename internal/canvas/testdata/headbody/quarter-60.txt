@@ -1,0 +1,19 @@
+ ╭──────────────────────────────────────────────────────╮
+ │ @71 coordinator                                      │
+ │ ▸ ✳ Claude Code          ┃ moot ●2 ◐1   │            │
+ │ claude                   ┃ ● tire…tcher │            │
+ │                          ┃   reviewing  │            │
+ │                          ┃   glan…ility │            │
+ │                          ┃   (Opus)     │            │
+ │                          ┃ ◐ ai-kit     │            │
+ │                          ┃   working    │            │
+ │                          ┃   orch…trate │            │
+ │                          ┃   status     │            │
+ │                          ┃   lines      │            │
+ │                          ┃ ○ coor…nator │            │
+ │                          ┃   waiting on │            │
+ │                          ┃   G5 (Bob)   │            │
+ │                          ┃ ‖ glan…orker │            │
+ │                          ┃   paused for │            │
+ │ coordinator · main       ┃   the check… │            │
+ ╰──────────────────────────┸──────────────┴────────────◢

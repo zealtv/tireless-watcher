@@ -1,0 +1,10 @@
+# command: codex
+# title: codex -m gpt-6.1-sol -c model_reasoning_effort=low
+# want: waiting
+# source: SYNTHETIC, not recorded: no real Codex approval prompt, WORKER WAITING marker or background wait has been recorded yet. Built only from the strings pane-watch and ai-kit harness-lessons.md record. UNVERIFIED against a live Codex screen.
+---
+• Ran go vet ./...
+
+  WORKER WAITING: CHECK SLOT
+
+  ctrl+c to quit

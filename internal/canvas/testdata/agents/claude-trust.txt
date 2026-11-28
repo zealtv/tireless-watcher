@@ -1,0 +1,45 @@
+# command: 2.1.330
+# title: claude --model haiku --effort low
+# want: waiting
+# source: recorded 2026-11-22 from a private tmux server (-L tw-detect-rec), Claude Code 2.1.330, haiku, low effort; path and usage figures sanitised
+---
+claude --model haiku --effort low
+➜  fixture-claude claude --model haiku --effort low
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Accessing workspace:
+
+ /private/tmp/scratch/fixture-claude-x
+ /fixture-claude
+
+ Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open
+ source project, or work from your team). If not, take a moment to review what's in this folder first.
+
+ Claude Code'll be able to read, edit, and execute files here.
+
+ Security guide
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ Enter to confirm · Esc to cancel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

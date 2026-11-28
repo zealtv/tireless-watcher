@@ -1,0 +1,19 @@
+ ╭──────────────────────────────────────────────────────╮
+ │ @71 coordinator                                      │
+ │ ▸ ✳ Claude Code          ┃ loom ◐3 ○2   │ moot ●2    │
+ │ waiting on the           ┃ ◐ glan…plain │ ● ai-kit · │
+ │ legibility worker's full ┃ ◐ glan…-host │   run      │
+ │ check, then review and   ┃ ◐ glan…-apps │   glance,  │
+ │ land it                  ┃ ○ glan…ushes │   step 4   │
+ │ claude                   ┃ ○ glan…ction │   landed   │
+ │                          ┃              │ ● easyloom │
+ │                          ┃              │   ·        │
+ │                          ┃              │   waiting  │
+ │                          ┃              │   for the  │
+ │                          ┃              │   coo…ator │
+ │                          ┃              │ ●? tir…her │
+ │                          ┃              │    · 3d    │
+ │                          ┃              │            │
+ │                          ┃              │            │
+ │ coordinator · main       ┃              │            │
+ ╰──────────────────────────┸──────────────┴────────────◢

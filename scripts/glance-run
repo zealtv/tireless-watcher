@@ -1,0 +1,65 @@
+#!/bin/sh
+# glance-run: run any command and give its pane a glance on tireless-watcher's map,
+# by writing the pane's glance file (docs/glance-file.md). No tmux call, and the
+# command keeps its own terminal, so this works for a build as well as for nano or htop.
+#
+#   scripts/glance-run make test
+#   scripts/glance-run htop
+#
+# While the command runs, its box reads `make ◐ 2m` over the command line and the time
+# it started. The file goes when the command ends (and on Ctrl-C, a hangup or a kill). Outside
+# tmux it only runs the command.
+
+[ $# -gt 0 ] || { echo "usage: glance-run command [args...]" >&2; exit 2; }
+
+file=
+if [ -n "$TMUX" ] && [ -n "$TMUX_PANE" ]; then
+	server=${TMUX%,*}         # $TMUX is socket,server-pid,session; the socket may hold commas
+	server=${server##*,}
+	dir="${XDG_STATE_HOME:-$HOME/.local/state}/tireless-watcher/glance/$server"
+	mkdir -p "$dir" && file="$dir/$TMUX_PANE"
+fi
+
+name=$(basename "$1" | tr -d ';:')
+line=$(printf '%s ' "$@" | tr ';' ',')
+started=$(date +%H:%M)
+began=$(date +%s)
+
+# publish TEXT writes the whole file at once (a rename), so the map never reads half of it.
+publish() {
+	[ -n "$file" ] || return 0
+	printf '%s\n' "$1" >"$file.tmp" && mv -f "$file.tmp" "$file"
+}
+clear_glance() { [ -n "$file" ] && rm -f "$file" "$file.tmp"; }
+
+took() { # the time since began, as 42s, 3m or 2h05
+	s=$(($(date +%s) - began))
+	if [ "$s" -lt 60 ]; then echo "${s}s"
+	elif [ "$s" -lt 3600 ]; then echo "$((s / 60))m"
+	else printf '%dh%02d\n' $((s / 3600)) $((s % 3600 / 60)); fi
+}
+
+running() {
+	printf ':%s;busy:◐ %s\nquiet:%s\nquiet:since %s' "$name" "$(took)" "$line" "$started"
+}
+
+clear_glance # an earlier run that died may have left one
+publish "$(running)"
+# Keep the time fresh, writing only when it changes. Quiet, and gone with this script.
+(
+	last=
+	while sleep 5; do
+		kill -0 $$ 2>/dev/null || exit 0
+		now=$(running)
+		[ "$now" = "$last" ] || { publish "$now"; last=$now; }
+	done
+) </dev/null &
+ticker=$!
+trap 'kill "$ticker" 2>/dev/null; wait "$ticker" 2>/dev/null; clear_glance' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+"$@"
+status=$?
+exit "$status"

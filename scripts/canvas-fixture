@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Disposable five-window map tour. All tmux operations use a unique private socket."""
+import json
+import os
+from pathlib import Path
+import shlex
+import socket as socketlib
+import subprocess
+import sys
+import time
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = ROOT / '.scratch/canvas-fixture'
+ENV = {k: v for k, v in os.environ.items() if k not in ('TMUX', 'TMUX_PANE', 'NO_COLOR')}
+GHOSTTY = '/Applications/Ghostty.app/Contents/MacOS/ghostty'
+# TW_FIXTURE_WINDOWS=5 gives the original five-window fixture (no bell or dying window).
+# TW_FIXTURE_WINDOWS=11 adds four windows that set @tw_status (wait, work, done, fail).
+# 12 adds an agent-like TUI; anything above that adds plain extra windows (20 is
+# the larger size the CPU measurements use).
+WINDOWS = int(os.environ.get('TW_FIXTURE_WINDOWS', '7'))
+assert 1 <= WINDOWS <= 40
+# TW_FIXTURE_BASE_INDEX=1 numbers windows and panes from 1, as Bob's ~/.tmux.conf does
+# (base-index and pane-base-index, set on the private server before its first session).
+BASE_INDEX = os.environ.get('TW_FIXTURE_BASE_INDEX', '')
+assert BASE_INDEX in ('', '0', '1')
+
+
+def run(args, **kw):
+    return subprocess.check_output(args, env=ENV, text=True, timeout=20, **kw).strip()
+
+
+def tmux(s, *args):
+    assert s['socket'].startswith('tw-canvas-') and all(c.isalnum() or c in '-_' for c in s['socket'])
+    return run(['tmux', '-L', s['socket'], '-f', '/dev/null', *args])
+
+
+def save(d, s):
+    (d / 'state.next').write_text(json.dumps(s, indent=2))
+    (d / 'state.next').replace(d / 'state.json')
+
+
+def owned(s):
+    return (tmux(s, 'display-message', '-p', '#{pid}') == s.get('pid')
+            and tmux(s, 'show-options', '-gqv', '@tw_canvas_fixture') == s['owner'])
+
+
+def identity(s):
+    return '\n'.join(tmux(s, 'list-panes', '-t', s['session'] + ':' + w,
+                         '-F', '#{window_id} #{pane_id} #{pane_pid}') for w in s['windows']) + '\n'
+
+
+def drop_socket(s):
+    """Remove this fixture's own socket file once no server answers on it."""
+    name = s['socket']
+    assert name.startswith('tw-canvas-') and '/' not in name
+    path = Path(os.environ.get('TMUX_TMPDIR', '/tmp')) / ('tmux-%d' % os.getuid()) / name
+    for _ in range(40):
+        probe = socketlib.socket(socketlib.AF_UNIX)
+        try:
+            probe.settimeout(0.2)
+            probe.connect(str(path))
+        except FileNotFoundError:
+            return
+        except OSError:
+            break  # refused: a dead file nobody listens on
+        else:
+            time.sleep(0.05)
+            continue
+        finally:
+            probe.close()
+    else:
+        return  # still answering: leave it
+    if path.is_socket():
+        path.unlink()
+
+
+def stop(d, s):
+    try:
+        alive = tmux(s, 'has-session')
+    except subprocess.CalledProcessError:
+        drop_socket(s)
+        return
+    if owned(s):
+        tmux(s, 'kill-server')
+        drop_socket(s)
+        return
+    # Roll back only our creation-time marked first session if startup failed
+    # before the global marker. Never stop an unmarked replacement server.
+    marker = tmux(s, 'show-environment', '-t', '=' + s['name'], 'TW_FIXTURE_OWNER')
+    if marker != 'TW_FIXTURE_OWNER=' + s['owner']:
+        raise RuntimeError('Ownership mismatch: refusing cleanup')
+    tmux(s, 'kill-session', '-t', '=' + s['name'])
+
+
+def launch_command(s, client=True):
+    # q: format modifier shell-quotes context supplied by the invoking client.
+    return (shlex.quote(s['binary']) + ' launch --server #{q:socket_path}'
+            ' --server-pid #{pid} --session #{q:session_id}'
+            ' --client #{q:client_name} --client-pid #{client_pid} --state '
+            + shlex.quote(s['locks']) + ' --silence 10s')
+
+
+def start(tour):
+    owner = uuid.uuid4().hex
+    d = BASE / owner
+    d.mkdir(parents=True)
+    s = dict(owner=owner, socket='tw-canvas-' + owner, name='fixture-' + owner,
+             binary=str(d / 'tireless-watcher'), locks=str(d / 'locks'), windows=[],
+             prefix=os.environ.get('TW_FIXTURE_PREFIX', 'C-b'))
+    save(d, s)
+    try:
+        run(['go', 'build', '-o', s['binary'], './cmd/tireless-watcher'], cwd=ROOT)
+        busy = "i=0; while :; do i=$((i+1)); printf '\\033[36m%05d 界 🪡 · streaming coloured lines\\033[0m\\n' \"$i\"; sleep .1; done"
+        clock = "while :; do printf '\\033[2J\\033[H'; date; printf '\\nA different vertical split\\n'; sleep 1; done"
+        first_options = []
+        if BASE_INDEX:
+            first_options = ['start-server', ';', 'set-option', '-g', 'base-index', BASE_INDEX, ';',
+                             'set-option', '-g', 'pane-base-index', BASE_INDEX, ';']
+        s['session'] = tmux(s, *first_options, 'new-session', '-d', '-P', '-F', '#{session_id}', '-s', s['name'],
+                            '-e', 'TW_FIXTURE_OWNER=' + owner, '-x', '178', '-y', '54', '-n', 'Stream / shell', busy)
+        save(d, s)
+        s['pid'] = tmux(s, 'display-message', '-p', '#{pid}')
+        save(d, s)
+        tmux(s, 'set-option', '-g', '@tw_canvas_fixture', owner)
+        tmux(s, 'set-option', '-t', s['session'], 'status', 'off')
+        tmux(s, 'set-option', '-t', s['session'], 'prefix', s['prefix'])
+        # Bob runs tmux with mouse on; the tour should meet the same two layers of tmux mouse handling.
+        tmux(s, 'set-option', '-g', 'mouse', 'on')
+        first = tmux(s, 'display-message', '-p', '-t', s['session'], '#{window_id}')
+        # Windows 0-4 are the layout fixture. 5 and 6 are there for the status
+        # colours: one rings the bell six seconds after start, one has a pane that
+        # exits after twelve (remain-on-exit is set on that one window only, so its dead pane stays; every other window closes its pane on exit).
+        names = ['Stream / shell', 'Clock 界', 'Three panes', 'Quiet tools', 'Four corners', 'Rings the bell', 'Pane dies',
+                 'Hook wait', 'Hook work', 'Hook done', 'Hook fail', 'Agent TUI']
+        names += ['Extra %d' % n for n in range(13, 41)]
+        ring = "sleep 6; printf '\\a'; printf 'That rang the bell. Ring again: printf \\\\a\\n'; exec /bin/zsh -f"
+        dies = "printf 'This pane exits in 12 s; the shell beside it stays\\n'; sleep 12; exit 3"
+        # Windows 7-10 each set @tw_status the way any program would, with one line
+        # of tmux. 'Hook wait' also rings the bell at 6 s: the hook state outranks it.
+        # 'Hook fail' clears its own state after 25 s, as a program would.
+        def hook(value, text, before='', after=''):
+            return (before + 'tmux set -w -t "$TMUX_PANE" @tw_status ' + value + ' ; tmux set -w -t "$TMUX_PANE" @tw_status_text ' + shlex.quote(text)
+                    + " ; printf 'This window set @tw_status " + value + "\\n'; " + after + 'exec /bin/zsh -f')
+        # An agent-like TUI: a pane title the way a coding agent sets one, and a
+        # redrawn box with a spinner and a prompt, from plain shell. No agent runs.
+        agent = ("printf '\\033]2;✳ Claude Code\\007'; i=0; while :; do i=$((i+1)); "
+                 "printf '\\033[2J\\033[H╭──────────────────────────╮\\n│ ✻ Thinking… (%ds · esc to interrupt) │\\n╰──────────────────────────╯\\n> ' $i; sleep 1; done")
+        extra = ["printf 'Extra window\\n'; exec /bin/zsh -f", busy, clock]
+        commands = [busy, clock, busy, "printf 'Quiet window; type here\\n'; exec /bin/zsh -f", 'cat', ring, dies,
+                    hook('wait', 'run the tests?', after="sleep 6; printf '\\a'; "),
+                    hook('work', 'building'), hook('done', 'all green'),
+                    hook('fail', 'exit 2', after='sleep 25; tmux set -w -u -t "$TMUX_PANE" @tw_status; tmux set -w -u -t "$TMUX_PANE" @tw_status_text; '),
+                    agent]
+        commands += [extra[n % 3] for n in range(12, 40)]
+        for i in range(WINDOWS):
+            w = first if i == 0 else tmux(s, 'new-window', '-d', '-P', '-F', '#{window_id}', '-t', s['session'], '-n', names[i], commands[i])
+            s['windows'].append(w)
+            save(d, s)
+            target = s['session'] + ':' + w
+            tmux(s, 'split-window', '-d', '-h' if i % 2 == 0 else '-v', '-t', target,
+                 "printf 'Plain shell · no agent assumptions\\n'; exec /bin/zsh -f")
+            # The nth pane in index order, by ID, so pane-base-index does not matter.
+            def pane_at(n):
+                return tmux(s, 'list-panes', '-t', target, '-F', '#{pane_id}').split()[n]
+            if i in (2, 4):
+                tmux(s, 'split-window', '-d', '-v', '-t', pane_at(0), 'cat')
+            if i == 4:
+                tmux(s, 'split-window', '-d', '-v', '-t', pane_at(1), 'tail -f /dev/null')
+            tmux(s, 'resize-window', '-t', target, '-x', str(100 + i % 5 * 13), '-y', str(32 + i % 5 * 3))
+            tmux(s, 'set-window-option', '-t', target, 'window-size', 'latest')
+            if names[i] == 'Pane dies':
+                tmux(s, 'set-window-option', '-t', target, 'remain-on-exit', 'on')
+        (d / 'before.txt').write_text(identity(s))
+        tmux(s, 'select-window', '-t', s['session'] + ':' + first)
+        tmux(s, 'bind-key', 'm', 'run-shell', launch_command(s))
+        (d / 'attach').write_text('#!/bin/sh\nunset TMUX TMUX_PANE NO_COLOR\nexec tmux -L ' + shlex.quote(s['socket']) + ' -f /dev/null attach -t ' + shlex.quote(s['session']) + '\n')
+        (d / 'attach').chmod(0o700)
+        (d / 'reattach').write_text('#!/bin/sh\nunset TMUX TMUX_PANE NO_COLOR\nexec tmux -L ' + shlex.quote(s['socket']) + ' -f /dev/null attach\n')
+        (d / 'reattach').chmod(0o700)
+        # A session-scoped one-shot hook opens the map using the attached client's
+        # exact identity. The binding returns or reopens it on later invocations.
+        tmux(s, 'set-hook', '-t', s['session'], 'client-attached[9182]',
+             'set-hook -u -t ' + shlex.quote(s['session']) + ' client-attached[9182] ; '
+             'run-shell ' + shlex.quote(launch_command(s)))
+        if tour:
+            config = d / 'ghostty.conf'
+            config.write_text('title = TW canvas ' + owner[:8] + '\nwindow-width = 178\nwindow-height = 54\nfont-size = 13\nwindow-save-state = never\n')
+            run([GHOSTTY, '+validate-config', '--config-file=' + str(config)])
+            subprocess.run(['open', '-na', 'Ghostty', '--args', '--config-file=' + str(config), '-e', str(d / 'attach')], env=ENV, check=True)
+        (BASE / 'current.next').write_text(str(d))
+        (BASE / 'current.next').replace(BASE / 'current')
+        print(d)
+        print('Attach: ' + str(d / 'attach'))
+        print('Plain reattach after detach: ' + str(d / 'reattach'))
+        print('Open map from tmux: ' + s['prefix'] + ', then m; exit via the map menu.')
+    except BaseException:
+        try:
+            stop(d, s)
+        except Exception as error:
+            print('Rollback needs inspection:', error, file=sys.stderr)
+        raise
+
+
+def main():
+    action = sys.argv[1] if len(sys.argv) > 1 else 'tour'
+    if action in ('start', 'tour'):
+        start(action == 'tour')
+        return
+    d = Path(sys.argv[2]) if len(sys.argv) > 2 else Path((BASE / 'current').read_text().strip())
+    d = d.resolve()
+    if d.parent != BASE or not (d / 'state.json').exists():
+        raise RuntimeError('Expected an instance directory in this worktree')
+    s = json.loads((d / 'state.json').read_text())
+    if action == 'stop':
+        stop(d, s)
+        return
+    if not owned(s):
+        raise RuntimeError('Ownership mismatch')
+    if action == 'snapshot':
+        print(json.dumps(s, indent=2))
+        print(tmux(s, 'list-panes', '-a', '-F', '#{session_id} #{window_id} #{pane_id} pid=#{pane_pid} #{pane_width}x#{pane_height} dead=#{pane_dead}'))
+        print(tmux(s, 'list-clients', '-F', '#{client_name} #{client_pid} #{session_id} #{client_width}x#{client_height}'))
+    elif action in ('verify', 'verify-prefix'):
+        after = identity(s)
+        (d / 'after.txt').write_text(after)
+        before = (d / 'before.txt').read_text()
+        if action == 'verify-prefix':
+            assert set(before.splitlines()) <= set(after.splitlines()), 'Original pane identity changed'
+        else:
+            assert after == before, 'Source pane identity changed'
+        sessions = tmux(s, 'list-sessions', '-F', '#{session_id}')
+        assert sessions == s['session'], 'View sessions remain (quit map first)'
+        windows = tmux(s, 'list-windows', '-t', s['session'], '-F', '#{window_id}').splitlines()
+        assert windows == s['windows'], 'Map host remains'
+        assert ' -T tw-map-' not in tmux(s, 'list-keys'), 'Map key table remains'
+        print('Original window/pane IDs and PIDs preserved; no view sessions, map host or key table.')
+    else:
+        raise SystemExit('Usage: canvas-fixture [tour|start|snapshot|verify|verify-prefix|stop] [instance-directory]')
+
+
+if __name__ == '__main__':
+    main()

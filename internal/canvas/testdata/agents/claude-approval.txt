@@ -1,0 +1,45 @@
+# command: 2.1.330
+# title: ✳ Sleep and echo test
+# want: waiting
+# source: recorded 2026-11-22 from a private tmux server (-L tw-detect-rec), Claude Code 2.1.330, haiku, low effort; path and usage figures sanitised
+---
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 with low effort · Claude Pro
+ ▝▝   ▝▝   /…/scratch/fixture-claude · /rc
+
+
+❯ Run the shell command: sleep 12 && echo hi . Then end your turn with the line WORKER DONE: ok
+
+  Ran 1 shell command
+
+⏺ The command ran and printed hi after the 12-second sleep.
+
+  WORKER DONE: ok
+
+✻ Baked for 16s · done 4:02 PM
+
+❯ Create a file named hello.txt containing the word hi, using the Write tool. Then end your turn with the
+  line WORKER DONE: ok
+
+⏺ Write(hello.txt)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Create file
+ hello.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  1 hi
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to create hello.txt?
+ ❯ 1. Yes
+   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session
+      (shift+tab)
+   3. No
+
+ Esc to cancel · Tab to amend
+
+
+
+
+
+

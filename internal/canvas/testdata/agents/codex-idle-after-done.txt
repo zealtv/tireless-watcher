@@ -1,0 +1,45 @@
+# command: codex
+# title: codex -m gpt-6.1-sol -c model_reasoning_effort=low
+# want: idle
+# source: recorded 2026-11-22 from a private tmux server, Codex 0.169.0 (gpt-6.1-sol, low effort); path and usage figures sanitised. The pane title was the shell's command line: Codex set none.
+---
+
+  /init - create an AGENTS.md file with instructions for Codex
+  /status - show current session configuration
+  /permissions - choose what Codex is allowed to do
+  /model - choose what model and reasoning effort to use
+  /review - review any changes and find issues
+
+
+› Run the shell command: ls -la, then reply with one word: done. Then print exactly: WORKER DONE: READY FOR REVIEW
+
+
+• I’ll run ls -la now.
+
+• Explored
+  └ List ls -la
+    + Show details
+
+• done
+  WORKER DONE: READY FOR REVIEW
+
+  Worked for 11s • 16:51
+
+
+› Run: touch made-by-codex.txt
+
+
+• I’ll create made-by-codex.txt.
+
+• Ran touch made-by-codex.txt
+  └ (no output)
+
+• Created made-by-codex.txt.
+
+  Worked for 3s • 16:51
+
+
+› Ask Codex to do anything
+
+  GPT-6.1-Sol low · 5h 90% left · weekly 50% left
+  ← for agents · ? for shortcuts                                                              ⚠ 2 warnings · f2 to view

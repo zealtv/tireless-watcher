@@ -1,0 +1,45 @@
+# command: 2.1.330
+# title: ✳ Claude Code
+# want: idle
+# source: recorded 2026-11-22 from a private tmux server (-L tw-detect-rec), Claude Code 2.1.330, haiku, low effort; path and usage figures sanitised
+---
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 with low effort · Claude Pro
+ ▝▝   ▝▝   /…/scratch/fixture-claude · /rc
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Try "create a util logging.py that…"
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  fixture-claude  ◆ Haiku 5.5 low
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent

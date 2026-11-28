@@ -1,0 +1,24 @@
+ ╭───────────────────────────────────────────────────────────────────╮
+ │ @71 coordinator                                                   │
+ │ ▸ ✳ Claude C… ┃ moot ●2 ◐1 ●?1                   │                │
+ │ claude        ┃ ● tireless-watcher  reviewing    │                │
+ │               ┃                     glanc…bility │                │
+ │               ┃                     (Opus)       │                │
+ │               ┃ ◐ ai-kit  working orchestrate    │                │
+ │               ┃           status lines           │                │
+ │               ┃ ○ coordinator  waiting on G5     │                │
+ │               ┃                (Bob)             │                │
+ │               ┃ ‖ glance-head-and-body-worker    │                │
+ │               ┃   paused for the check slot      │                │
+ │               ┃                                  │                │
+ │               ┃                                  │                │
+ │               ┃                                  │                │
+ │               ┃                                  │                │
+ │               ┃                                  │                │
+ │               ┃                                  │                │
+ │               ┃                                  │                │
+ │               ┃                                  │                │
+ │               ┃                                  │                │
+ │               ┃                                  │                │
+ │ coordinator … ┃                                  │                │
+ ╰───────────────┸──────────────────────────────────┴────────────────◢

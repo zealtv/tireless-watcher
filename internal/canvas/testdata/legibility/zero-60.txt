@@ -1,0 +1,19 @@
+ ╭──────────────────────────────────────────────────────╮
+ │ @0 easymoot                                          │
+ │ ▸ moot ●2 ●?1            ┃ hog ●2 ◇1                 │
+ │ ● ai-kit · run glance,   ┃ ● easyhog-dev             │
+ │   step 4 landed          ┃ ● tireless-watcher        │
+ │ ● easyloom · waiting for ┃ ◇ easyloom                │
+ │   the coordinator        ┃                           │
+ │ ●? tireless-watcher · 3d ┃                           │
+ │                          ┃                           │
+ │                          ┃                           │
+ │                          ┃                           │
+ │                          ┃                           │
+ │                          ┃                           │
+ │                          ┃                           │
+ │                          ┃                           │
+ │                          ┃                           │
+ │                          ┃                           │
+ │                          ┃                           │
+ ╰──────────────────────────┸───────────────────────────◢

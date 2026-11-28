@@ -1,0 +1,45 @@
+# command: 2.1.330
+# title: ✳ Sleep and echo test
+# want: waiting
+# source: recorded 2026-11-22 from a private tmux server (-L tw-detect-rec), Claude Code 2.1.330, haiku, low effort; path and usage figures sanitised
+---
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 with low effort · Claude Pro
+ ▝▝   ▝▝   /…/scratch/fixture-claude · /rc
+
+
+❯ Run the shell command: sleep 12 && echo hi . Then end your turn with the line WORKER DONE: ok
+
+  Ran 1 shell command
+
+⏺ The command ran and printed hi after the 12-second sleep.
+
+  WORKER DONE: ok
+
+✻ Baked for 16s · done 4:02 PM
+
+❯ Create a file named hello.txt containing the word hi, using the Write tool. Then end your turn with the
+  line WORKER DONE: ok
+
+⏺ Write(hello.txt)
+  ⎿  Rejected write to hello.txt
+      1 hi
+
+❯ Do not use any tools. Reply in one short sentence, then end your turn with the line WORKER WAITING: CHECK
+  SLOT
+
+⏺ The write to hello.txt was rejected, so the file was not created.
+
+  WORKER WAITING: CHECK SLOT
+
+✻ Brewed for 1s · done 4:03 PM
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  fixture-claude  ◆ Haiku 5.5 low  ▁ 5%   5h 10%  ↻1h   7d 10%  ↻1d
+  ⏸ manual mode on · ← 1 agent

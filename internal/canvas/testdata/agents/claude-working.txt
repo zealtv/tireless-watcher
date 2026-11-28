@@ -1,0 +1,45 @@
+# command: 2.1.330
+# title: ✳ Sleep and echo test
+# want: working
+# source: recorded 2026-11-22 from a private tmux server (-L tw-detect-rec), Claude Code 2.1.330, haiku, low effort; path and usage figures sanitised
+---
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 with low effort · Claude Pro
+ ▝▝   ▝▝   /…/scratch/fixture-claude · /rc
+
+
+❯ Run the shell command: sleep 12 && echo hi . Then end your turn with the line WORKER DONE: ok
+
+⏺ Sleeping 12 seconds then echo hi · 7s
+  ⎿  $ sleep 12 && echo hi (7s)
+     (ctrl+b ctrl+b (twice) to run in background)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✢ Frosting… (10s · ↓ 131 tokens)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  fixture-claude  ◆ Haiku 5.5 low  ▁ 5%   5h 10%  ↻1h   7d 10%  ↻1d
+  ⏸ manual mode on · esc to interrupt · ← 1 agent
