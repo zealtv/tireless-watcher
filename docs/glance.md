@@ -35,6 +35,7 @@ second, so a program that sets them costs the map no extra process.
 publishing for a program it cannot change (nano, htop), writes the same entries to a plain text file
 for the pane instead: its first line the badge line, the rest the list. [glance-file.md](glance-file.md)
 is the one page it needs. The options, when the pane has either by any scope, win over its file.
+`tireless-watcher glance-check [-t pane]` shows how the map parses a pane's file and draws it.
 
 **Which form to use.** The map reads several options. They answer different questions, and a
 program may set several at once:
@@ -162,7 +163,9 @@ Design for the **badge line** first. It is the part that survives: it heads the 
 near, it is the one line a far card shows of the pane, and it is the one thing a box too small for a
 border still draws. Put a short label first, then the counts, most important first, because
 badges that do not fit the row drop from the end. The head row also carries the active marker `▸` and
-the pane's state mark, when it has them, so they take room from the badges. A pane a quarter of its
+the pane's state mark, when it has them, so they take room from the badges. A glance from a file
+(glance-file.md) that is 5 minutes old or more also ends its head row with its age, dim (`12m`, `2h`,
+`3d`), and the badges drop to make room for it; the options carry no time, so theirs never do. A pane a quarter of its
 window's width draws a box 4 to 9 cells wide (the `glance-in-boxes` review, 2026-11-27), so the label
 may be all there is.
 

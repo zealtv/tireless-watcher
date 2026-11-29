@@ -198,10 +198,10 @@ it with the status) reads as overdue at once: a program that sets the options by
 | `@tw-focus` | pane | `x,y,w,h` or `x,y,w,h,1`, whole cells | read only on the alternate screen | easyloom, easymoot, easyhog | which part of its screen a live near box shows |
 | `@tw-origin` | window | a window ID (`@12`) | one ID | ai-kit's orchestrate and coordinate skills (the map writes none) | where a new card is placed; and, for a window with no `@tw-parent`, the tree: the root of its chain is its parent (the walk stops at a window that declares a parent) |
 | `@tw-parent` | window | a window ID (`@12`), or the word `none` | one ID or `none` | the map's `C` and its sidebar drag and drop; any program that spawns windows it wants nested | the tree: the sidebar nests the window under its parent, the parent's state includes its descendants (watching), the window's title shortens against the parent's name. `none` declares the window top-level whatever its `@tw-origin` chain says (see below) |
-| `@tw-place` | window | `right-of:@12` | one request | `tireless-watcher place`; the map's `c` and `C`; by hand | the map moves the card once and unsets it |
+| `@tw-place` | window | `<side>:@12` or `<side>:@12/<step>`: side `right-of`, `left-of`, `above` or `below`; step `right`, `left`, `up` or `down` | one request | `tireless-watcher place`; the map's `c` and `C` (`right-of` only); by hand | the map moves the card once, 4 cells from the named card (level with its top for `right-of` and `left-of`, its left edge for `below` and `above`; left and above may land at negative cells), stepping it on while that spot is taken: `below` and `above` step right, `right-of` and `left-of` down, unless a step is named; then unsets it |
 
 Commands the map's binary offers programs: `tireless-watcher hook wait|work|done|fail
-[note]`, `hook sleep <until> [note]` (below) and `hook clear` (a pane's report), `place <window> --right-of <origin>`,
+[note]`, `hook sleep <until> [note]` (below) and `hook clear` (a pane's report), `place <window> --right-of|--left-of|--above|--below <origin> [--step right|left|up|down]`,
 `cards [--json]` (the cards file, version 1), `--print-hooks claude|codex` (prints
 settings, edits nothing). `hook` exits 0 whatever happens and bounds its one tmux
 process to a second. A bare `hook done` (what a harness's Stop hook sends) leaves a
@@ -354,7 +354,9 @@ option on the pane (`-p`) and give each pane's glance something of its own. A de
 A pane that has neither option, by any scope, may have its glance in a file instead,
 `<state>/glance/<server PID>/<pane ID>`, where `<state>` is the map's state directory
 (`${XDG_STATE_HOME:-~/.local/state}/tireless-watcher`); `tireless-watcher glance-path [-t pane]` prints it and makes its
-directory. A file whose modification time is before the server's `#{start_time}` (read once, at the map's
+directory; `tireless-watcher glance-check [-t pane]` prints how the map parses that file (each entry's role,
+mark, head and body, what is ignored or changed and why) and the map's own drawing of the pane as a 30-cell box and
+as a far card, read-only, and exits non-zero when there is no file, no entry, or a file older than the server. A file whose modification time is before the server's `#{start_time}` (read once, at the map's
 start) is ignored: it is an earlier server's whose PID this one reuses. Its first line is read as `@tw-glance-far`, its
 later non-blank lines, joined by `;`, as `@tw-glance-mid`, then parsed as the options are. The map lists the
 directory once per reading, opens only files named for a live pane of the session, rereads one only when its
@@ -362,7 +364,11 @@ size or modification time changed, and reads at most 16 KiB of it. Control chara
 ends a line. A pane's options, when it has either by any scope (pane, window, session or global), win and the file is
 not used. A file is one pane's by
 its name, so the scope rule above (a value repeating an earlier pane's draws once) does not apply to it.
-The map never writes, moves or removes a glance file; there is no expiry by age.
+The map never writes, moves or removes a glance file; there is no expiry by age. A file glance whose modification
+time is 5 minutes (`glanceStale`) or more before the map's clock draws its age, dim, after the badges on its box's
+head row (`glanceAge`: whole minutes `12m`, then hours `2h`, then days `3d`; never on a far card, and never for the
+options); its room is kept before the badges', which drop from the end for it, unless that leaves the first badge
+under 6 cells, when the age goes instead (`glance-age`, 2026-11-28).
 
 **A program that dies without clearing its glance** leaves it where it was, as `@tw-meters` does: the map only
 reads, and nothing clears a glance but its program, so after `kill -9` the pane keeps its last badge line and
@@ -386,7 +392,7 @@ may write it too. A parent that would close a loop (A under B under
 A, or a `@tw-parent` whose own origin chain leads back) is never followed: a loop of declared parents
 falls back to each member's chain root, and where a declared parent's own chain leads back the declared
 link stays and the chain-derived one goes, so a loop never hangs the map. The map reads the chain with a bound, so a very long or
-looping chain costs a fixed number of steps. A `@tw-place` that is not `right-of:@N` (a
+looping chain costs a fixed number of steps. A `@tw-place` that is not one of `right-of:@N`, `left-of:@N`, `above:@N` or `below:@N`, with an optional `/right`, `/left`, `/up` or `/down` (a
 request is spent once read, understood or not). An empty or blank `@tw-idle` or `@tw-widget`. `@tw-next`, which an earlier map read as `next: <line>`, is retired (Bob, 2026-11-28: no older installs): the map does not read it, and a pane that sets only that shows nothing of it.
 A `@tw-glance-far` or `@tw-glance-mid` that holds no entry with text (empty, only `;`, `role:` with no text); the rest of an option still draws around a bad entry. Past the limits above, entries and bytes. A dead pane's meters, text, idle line, widget flag and glance.
 

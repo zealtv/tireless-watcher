@@ -137,7 +137,9 @@ func TestWheelZoomsAnywhere(t *testing.T) {
 	if m.zoom() != 2 {
 		t.Fatalf("wheel over an unselected card: %v", m.zoom())
 	}
-	// Sideways: a horizontal wheel pans, never zooms.
+	// Sideways: a horizontal wheel pans, never zooms (as its own burst, past
+	// wheelBurstGap: inside a vertical burst it is a stray, and dropped).
+	later(now, time.Second)
 	before := m.Viewport.Position
 	wheel(m, tea.MouseButtonWheelRight, 99, 28, false, false)
 	if m.Viewport.Position.X <= before.X || m.Viewport.Position.Y != before.Y || m.zoom() != 2 {

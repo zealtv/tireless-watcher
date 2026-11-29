@@ -32,10 +32,10 @@ func useStockHelper(t *testing.T, h *harness, dropColorterm bool) {
 // starts with nothing forced, in a pane whose environment is what tmux makes it
 // (TERM from default-terminal, COLORTERM present or not), and must still draw
 // colour: it always runs inside tmux, so it has at least 256 colours to use unless
-// NO_COLOR says otherwise. A third case, TERM=screen without COLORTERM (an older
-// tmux), draws plain today: lipgloss reads that pair as no colour (review section 4,
-// "Colour"; confirmed here 2026-11-26, case removed because the fix, a 256-colour floor
-// inside tmux, belongs to install-and-platform). (The stock pane-exit path, and a killed map under tmux's
+// NO_COLOR says otherwise. The third case, TERM=screen without COLORTERM (an older
+// tmux's default), drew plain until launch-checks (2026-11-28): lipgloss reads that pair
+// as no colour (review section 4, "Colour"; confirmed here 2026-11-26), and the map now
+// floors it at 256 colours inside tmux (colourFloor). (The stock pane-exit path, and a killed map under tmux's
 // defaults, are covered by TestExitClosesPaneThenWindowAndCard and
 // TestKilledMapReturnsTheClientAndLeavesNothing, which set remain-on-exit off.)
 func TestColourIsDetectedInAStockPaneWithNothingForced(t *testing.T) {
@@ -45,6 +45,7 @@ func TestColourIsDetectedInAStockPaneWithNothingForced(t *testing.T) {
 	}{
 		{"tmux's default TERM with COLORTERM", "", true},
 		{"tmux's default TERM without COLORTERM", "", false},
+		{"TERM=screen without COLORTERM", "screen", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := launchHarness(t)

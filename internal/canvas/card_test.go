@@ -200,7 +200,13 @@ func TestWindowsReadsFloatingZoomedAndDeadPanes(t *testing.T) {
 	h.run(t, "set-option", "-g", "remain-on-exit", "on")
 	w := h.run(t, "new-window", "-d", "-P", "-F", "#{window_id}", "-t", "s:", "-n", "mix", "sleep 10000")
 	h.run(t, "split-window", "-d", "-h", "-t", w, "exit 3")
-	float := h.run(t, "new-pane", "-d", "-P", "-F", "#{pane_id}", "-t", w, "-x", "30", "-y", "10", "sleep 10001")
+	float, e := h.server.Run("new-pane", "-d", "-P", "-F", "#{pane_id}", "-t", w, "-x", "30", "-y", "10", "sleep 10001")
+	if e != nil && strings.Contains(e.Error(), "unknown command: new-pane") {
+		// Floating panes came after tmux 3.4 (Linux Mint 22.3's tmux, 2026-11-28).
+		t.Skip("this tmux has no floating panes (new-pane)")
+	} else if e != nil {
+		t.Fatal(e)
+	}
 	c := Context{Server: h.server, Session: h.session}
 	find := func() window {
 		t.Helper()

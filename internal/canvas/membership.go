@@ -78,7 +78,7 @@ func (m *Model) place(t *Tile, parent *Tile, initial bool) {
 		m.gridRowH = max(m.gridRowH, t.Layout.Geometry.Reference.Height)
 		t.Layout.Geometry.Position = Point{col*(m.tileSize.Width+4) + 1, m.gridY + 1}
 	} else if parent != nil && !parent.Layout.OffMap && m.placement != "free" {
-		t.Layout.Geometry.Position = rightOf(parent)
+		t.Layout.Geometry.Position = besideSpot(parent, t, sideRight)
 	} else {
 		x := 1
 		for _, o := range m.mappedTiles() {
@@ -90,16 +90,81 @@ func (m *Model) place(t *Tile, parent *Tile, initial bool) {
 	m.clearOverlaps(t)
 }
 
-// rightOf is the spot beside a card: to its right, level with its top.
-func rightOf(parent *Tile) Point {
-	p := parent.Layout.Geometry
+// placeSide is where a placed card goes from its origin's card (the names @tw-place and
+// `place` use), and placeStep the way it moves on while that spot is taken.
+type (
+	placeSide string
+	placeStep string
+)
+
+const (
+	sideRight placeSide = "right-of"
+	sideLeft  placeSide = "left-of"
+	sideAbove placeSide = "above"
+	sideBelow placeSide = "below"
+	stepRight placeStep = "right"
+	stepLeft  placeStep = "left"
+	stepUp    placeStep = "up"
+	stepDown  placeStep = "down"
+)
+
+func (s placeSide) known() bool {
+	return s == sideRight || s == sideLeft || s == sideAbove || s == sideBelow
+}
+func (d placeStep) known() bool {
+	return d == stepRight || d == stepLeft || d == stepUp || d == stepDown
+}
+
+// defaultStep: a card placed above or below steps right along the row, so workers
+// line up under their orchestrator; one placed right or left steps down, as the map
+// always has (Bob, 2026-11-28).
+func (s placeSide) defaultStep() placeStep {
+	if s == sideAbove || s == sideBelow {
+		return stepRight
+	}
+	return stepDown
+}
+
+// besideSpot is the spot on side s of card o for t, 4 cells from it: level with o's
+// top for right-of and left-of, level with its left edge for below and above. Left
+// and above may land at negative world cells, which the layout keeps.
+func besideSpot(o, t *Tile, s placeSide) Point {
+	p, size := o.Layout.Geometry, t.Layout.Geometry.Reference
+	switch s {
+	case sideLeft:
+		return Point{p.Position.X - size.Width - 4, p.Position.Y}
+	case sideBelow:
+		return Point{p.Position.X, p.Position.Y + p.Reference.Height + 4}
+	case sideAbove:
+		return Point{p.Position.X, p.Position.Y - size.Height - 4}
+	}
 	return Point{p.Position.X + p.Reference.Width + 4, p.Position.Y}
 }
 
+// placeBeside puts t on side s of o, then steps it d until it overlaps no card.
+func (m *Model) placeBeside(t, o *Tile, s placeSide, d placeStep) {
+	t.Layout.Geometry.Position = besideSpot(o, t, s)
+	m.stepClear(t, d)
+}
+
 // clearOverlaps moves t down until it overlaps no other mapped card.
-func (m *Model) clearOverlaps(t *Tile) {
+func (m *Model) clearOverlaps(t *Tile) { m.stepClear(t, stepDown) }
+
+// stepClear moves t by its own size plus the gap, way d, until it overlaps no other
+// mapped card.
+func (m *Model) stepClear(t *Tile, d placeStep) {
+	g := &t.Layout.Geometry
 	for m.overlaps(t) {
-		t.Layout.Geometry.Position.Y += t.Layout.Geometry.Reference.Height + 4
+		switch d {
+		case stepRight:
+			g.Position.X += g.Reference.Width + 4
+		case stepLeft:
+			g.Position.X -= g.Reference.Width + 4
+		case stepUp:
+			g.Position.Y -= g.Reference.Height + 4
+		default:
+			g.Position.Y += g.Reference.Height + 4
+		}
 	}
 }
 func (m *Model) overlaps(t *Tile) bool {

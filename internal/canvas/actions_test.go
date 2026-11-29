@@ -146,7 +146,8 @@ func TestOnlyLookingActionsHaveKeys(t *testing.T) {
 		"sidebar": "a panel of the map's own", "new-window": "makes a window (c): a stray shell costs nothing to close",
 		"new-child": "makes a child window (C; Bob chose c and C, window-tree, 2026-11-26)",
 		"live-near": "toggles a view of the map's own (v; changes no window)",
-		"palette":   "a panel of the map's own", "keys": "a panel of the map's own", "clear": "clears the selection",
+		"last":      "moves the selection (b)", "attention": "moves the selection (a)", "parent": "moves the selection (u)",
+		"palette": "a panel of the map's own", "keys": "a panel of the map's own", "clear": "clears the selection",
 	}
 	for _, a := range actions() {
 		_, ok := mayHaveKeys[a.id]

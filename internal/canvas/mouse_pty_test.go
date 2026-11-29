@@ -100,6 +100,18 @@ func (h *harness) sgr(code, x, y int, release bool) {
 	if release {
 		end = "m"
 	}
+	// tmux 3.4 drops a press of one button that comes within its double-click time of
+	// a press of another: its click timer starts and the press never reaches the pane
+	// (tmux -vv server log on spectre, 2026-11-28; 3.7b delivers it). Bob's hand is
+	// rarely that quick, a test's always is, so wait the timer out first. Wheel and
+	// motion reports start no timer.
+	if !release && code&(32|64) == 0 {
+		button := code & 3
+		if h.pressed && h.lastButton != button {
+			time.Sleep(time.Until(h.lastPress.Add(doubleClickGap)))
+		}
+		h.pressed, h.lastButton, h.lastPress = true, button, time.Now()
+	}
 	h.terminal.Write([]byte(fmt.Sprintf("\x1b[<%d;%d;%d%s", code, x+1, y+1, end)))
 }
 func (h *harness) click(x, y int) {

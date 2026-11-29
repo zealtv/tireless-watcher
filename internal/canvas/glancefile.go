@@ -66,39 +66,56 @@ func serverStart(server tmux.Server) time.Time {
 // reads for the pane (the current one, $TMUX_PANE, by default) and makes its directory,
 // so a writer and the map agree on the state directory and no one parses $TMUX.
 func runGlancePath(args []string, out io.Writer) error {
-	const usage = "usage: tireless-watcher glance-path [-t pane]"
+	path, _, err := paneGlanceFile(args, "usage: tireless-watcher glance-path [-t pane]")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, path)
+	return err
+}
+
+// paneGlanceFile reads `[-t pane]` from args and asks tmux, in one call, for the path of
+// that pane's glance file (the current pane, $TMUX_PANE, by default) and its server's
+// start (zero when tmux would not say). It makes nothing.
+func paneGlanceFile(args []string, usage string) (path string, since time.Time, err error) {
 	pane := os.Getenv("TMUX_PANE")
 	switch {
 	case len(args) == 2 && args[0] == "-t":
 		pane = args[1]
 	case len(args) != 0:
-		return fmt.Errorf(usage)
+		return "", since, fmt.Errorf("%s", usage)
 	}
 	server, err := scriptServer(os.Getenv("TMUX"))
 	if err != nil {
-		return err
+		return "", since, err
 	}
 	if pane == "" {
-		return fmt.Errorf("$TMUX_PANE is empty: name a pane with -t")
+		return "", since, fmt.Errorf("$TMUX_PANE is empty: name a pane with -t")
 	}
-	row, err := server.Run("display-message", "-p", "-t", pane, "#{pid} #{pane_id}")
+	row, err := server.Run("display-message", "-p", "-t", pane, "#{pid} #{pane_id} #{start_time}")
 	if err != nil {
-		return err
+		return "", since, err
 	}
-	pid, id, _ := strings.Cut(strings.TrimSpace(row), " ")
+	f := strings.Fields(row)
+	for len(f) < 3 {
+		f = append(f, "")
+	}
+	pid, id := f[0], f[1]
+	if n, e := strconv.ParseInt(f[2], 10, 64); e == nil && n > 0 {
+		since = time.Unix(n, 0)
+	}
 	state, err := defaultStateDir()
 	if err != nil {
-		return err
+		return "", since, err
 	}
 	dir := glanceFileDir(state, pid)
 	if dir == "" || !strings.HasPrefix(id, "%") {
-		return fmt.Errorf("tmux did not name pane %s", pane)
+		return "", since, fmt.Errorf("tmux did not name pane %s", pane)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(out, filepath.Join(dir, id))
-	return err
+	return filepath.Join(dir, id), since, nil
 }
 
 // glanceFileDir is where the files of the server whose PID is pid live.
@@ -110,8 +127,9 @@ func glanceFileDir(state, pid string) string {
 }
 
 // apply gives each live pane of ws that sets neither glance option the glance its file
-// holds, if it has one. One ReadDir a reading; a file is read again only when it changed.
-func (g *glanceFiles) apply(ws []window) {
+// holds, if it has one, and its age at now (glanceAge). One ReadDir a reading; a file is
+// read again only when it changed.
+func (g *glanceFiles) apply(ws []window, now time.Time) {
 	if g.dir == "" {
 		return
 	}
@@ -152,10 +170,32 @@ func (g *glanceFiles) apply(ws []window) {
 			p := &ws[i].Panes[j]
 			if f, ok := seen[p.ID]; ok && want[p.ID] && (f.far != "" || f.mid != "") {
 				p.GlanceFar, p.GlanceMid, p.GlanceFile = f.far, f.mid, true
+				p.GlanceAge = glanceAge(now.Sub(f.mod))
 				p.readGlance()
 			}
 		}
 	}
+}
+
+// glanceStale is how old a file glance gets before its box says its age
+// (glance-age, from the Fable review of 2026-11-28: "a stale one looks live").
+const glanceStale = 5 * time.Minute
+
+// glanceAge is the age a file glance written d ago shows on its box's head row: ""
+// while it is under glanceStale (or from the future: a clock that moved), then whole
+// minutes ("12m"), hours ("2h") and days ("3d"), cut down, never rounded up. It
+// changes once a minute at most, and once an hour after the first, so a card that
+// shows it is redrawn no more often than that (panesEqual compares it).
+func glanceAge(d time.Duration) string {
+	switch {
+	case d < glanceStale:
+		return ""
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + "m"
+	case d < 24*time.Hour:
+		return strconv.Itoa(int(d/time.Hour)) + "h"
+	}
+	return strconv.Itoa(int(d/(24*time.Hour))) + "d"
 }
 
 // readGlanceFile reads the first glanceFileCap bytes of a glance file as the two

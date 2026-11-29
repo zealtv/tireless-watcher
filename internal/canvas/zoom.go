@@ -49,8 +49,13 @@ const (
 	// some of the room.
 	fillPadX, fillPadY = 2, 1
 	// Wheel damping: after a zoom step, further wheel events within this time are
-	// dropped (a trackpad flick sends dozens). A gap longer than wheelIdle ends a burst.
+	// dropped (a trackpad flick sends dozens).
 	wheelCooldown = 80 * time.Millisecond
+	// Axis lock: a wheel burst ends after this long with no wheel event, and the next
+	// event starts a new one on its own axis. Bob's trackpad (probe, 2026-11-25) sends
+	// an event every 15–35 ms within a gesture, with tail gaps up to about 130 ms;
+	// gestures on different axes sat seconds apart. 200 ms clears the tails by half again.
+	wheelBurstGap = 200 * time.Millisecond
 	// Panning sideways by a horizontal wheel: cells per wheel event.
 	wheelPanX = 4
 	// Fine zoom (Shift + scroll): the zoom's factor per wheel event, in or out. A
@@ -277,11 +282,18 @@ func (m *Model) fitTiles(tiles []*Tile, padX, padY int) {
 // horizontal wheel does nothing: Bob's trackpad mixes sideways events, flagged Shift,
 // into a Shift scroll (probe, 2026-11-25), and panning on them would jitter the zoom.
 // Plain scroll and +/- climb the ladder from wherever a fine zoom left it (stepZoom).
+//
+// Each burst is locked to the axis of its first event (wheelAxisLock): Bob's trackpad
+// mixes sideways strays into a vertical scroll and vertical strays into a sideways
+// swipe (probe, 2026-11-25), which would drift a zoom sideways and jump a pan's zoom.
 func (m *Model) wheelNav(ev tea.MouseEvent) {
 	up := ev.Button == tea.MouseButtonWheelUp
 	cx, cy := m.toCanvas(ev.X, ev.Y)
 	px, py := float64(cx), float64(cy)
 	sideways := ev.Button == tea.MouseButtonWheelLeft || ev.Button == tea.MouseButtonWheelRight
+	if !m.wheelAxisLock(sideways) {
+		return
+	}
 	switch {
 	case sideways && ev.Shift:
 	case sideways:
@@ -308,4 +320,17 @@ func (m *Model) wheelNav(ev tea.MouseEvent) {
 		}
 		m.zoomStep(dir, px, py)
 	}
+}
+
+// wheelAxisLock reports whether a wheel event on the given axis belongs to the
+// current burst's axis. An event more than wheelBurstGap after the previous wheel
+// event starts a new burst on its own axis. Every event, kept or dropped, extends the
+// burst, so strays inside a gesture never start one.
+func (m *Model) wheelAxisLock(sideways bool) bool {
+	now := m.now()
+	if m.wheelAt.IsZero() || now.Sub(m.wheelAt) > wheelBurstGap {
+		m.wheelSideways = sideways
+	}
+	m.wheelAt = now
+	return sideways == m.wheelSideways
 }

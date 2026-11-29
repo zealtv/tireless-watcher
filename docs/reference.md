@@ -7,6 +7,17 @@ The full behaviour of the map, for people and agents who want the detail. The sh
 Install Go and tmux, then run `make install` (defaults to `~/.local/bin`; put it on PATH).
 Run `tireless-watcher` in any terminal: choose a session, or start in your current tmux session.
 Optionally add `bind m run-shell -b 'tireless-watcher'` to your tmux config; `tireless-watcher --print-binding` prints it.
+`tireless-watcher --help` lists every command and flag; `--version` prints the version (the
+release's tag, or `dev` and the commit when built from a checkout). `tireless-watcher uninstall`
+removes it again (see "Uninstalling" at the end).
+
+**tmux 3.2 or newer.** At launch the map reads `tmux -V`, before it asks any server anything,
+and below 3.2 it says which version it found and which it needs, and exits non-zero. The floor
+comes from tmux's CHANGES file (read 2026-11-28): the launch needs `new-session -e` and
+`display-message -d`, both new in 3.2, and everything else it uses is older (pane options and the
+format regex 3.0, `#{q:}` 2.9, the `Any` key 2.8). The oldest tmux seen running it is 3.4 (Ubuntu's
+package, on Linux, 2026-11-28); 3.2 and 3.3 have not been run. A build that names no number
+(`tmux master`) is let through.
 
 # tireless-watcher
 
@@ -34,7 +45,9 @@ when absolute, otherwise `~/.local/state/tireless-watcher`).
 **Settings from the environment.** Three environment variables change how the map draws and
 places: `TW_MARKS=ascii` (one-cell ASCII marks instead of the emoji), `TW_NEW_WINDOW_PLACEMENT=free`
 (a new window always takes the marked lane; the default is `right`), and `NO_COLOR` (any
-non-empty value: no colour). Set them in the shell you start `tireless-watcher` from, as in
+non-empty value: no colour). Otherwise, inside tmux the map draws with at least 256 colours, whatever
+the pane's `TERM` and `COLORTERM` suggest: tmux maps them to what the outer terminal shows, and
+an older tmux's `TERM=screen` with no `COLORTERM` used to read as no colour at all. Set them in the shell you start `tireless-watcher` from, as in
 `TW_MARKS=ascii tireless-watcher`: the launcher puts the ones that are set into the map's own
 host session, because the map process reads its environment from tmux, not from your shell.
 For the `bind m run-shell` binding, which runs under tmux's environment, set them there
@@ -115,6 +128,9 @@ keyboard, and every key does what the mouse or a bar button already does:
 | `Enter` | Focus: enter the selected card in tmux, as a double-click does (at once: a key has no double-click to wait out) |
 | `n p, Tab, ⇧Tab` | select the next, previous window in the sidebar's order (the window tree, a family's windows after their parent, siblings by window index), wrapping; the same order whether the sidebar shows or not. While it shows, the windows of a family folded away are stepped over (the folded parent's own row is a stop); with it closed every window is a stop |
 | `1–9` | select the card whose tmux window index it is, as `prefix 1`–`9` picks a window; `Enter` enters |
+| `b` | **back** to the window selected before this one, however that selection was made (a key, a click, the sidebar). It puts the current window in its place, so pressing it again flips between two; a window that has left the map is skipped, and with nothing earlier it does nothing |
+| `a` | the next window needing **attention**: waiting, then failed, then rung the bell, then done, and within a state in reading order. A window in the same state as the selection comes after it, so repeated presses walk every one and then start round again; with none it does nothing. A window whose panes have died, and a done that is only watching its workers, are left out |
+| `u` | select the selected window's **parent** (`@tw-parent`, the tree the sidebar draws); a top-level window has none, and nothing happens |
 | `Space` | **Fill**: the selected card centred, as large as fits with a cell or two of padding (no 100% cap), drawn live. Pressed again, it puts the camera back where it was before Fill (see "Views" below) |
 | `f` | **Fit**: every mapped card, as large as shows them all (as the bar's Fit does; no 100% cap) |
 | `+ - 0` | zoom in (`=` too, no Shift), zoom out, 100% |
@@ -225,7 +241,11 @@ for a hand-typed `rename-window`; the map escapes `#` so a name such as `#(comma
 
 The middle button pans over empty canvas and cards. A horizontal wheel (a
 sideways trackpad swipe) pans sideways; with Shift held it does nothing, so the
-sideways events a trackpad mixes into a Shift scroll don't jitter a fine zoom. A drag needs two cells of travel before it counts,
+sideways events a trackpad mixes into a Shift scroll don't jitter a fine zoom. Each wheel
+burst keeps the axis of its first event until 200 ms pass with no wheel event: a scroll
+zooms and drops the sideways strays a trackpad mixes in, so the view doesn't drift, and a
+swipe pans and drops its vertical strays, so the zoom doesn't jump (Bob, 2026-11-28; from
+the 2026-11-25 probe). A drag needs two cells of travel before it counts,
 so a click's wobble moves nothing; a drag whose release is lost ends at the pointer's
 last position on the next press, key, window blur or button-less motion.
 
@@ -937,7 +957,8 @@ bind m run-shell -b 'tireless-watcher'
 ```
 
 Stock tmux binds `prefix m` to `select-pane -m` (mark the pane); this line replaces
-that binding. Choose another key if you use marked panes.
+that binding. Choose another key if you use marked panes. To put the stock binding back on a
+running server: `tmux bind m select-pane -m` (`tmux unbind m` would leave `m` bound to nothing).
 
 The explicit `launch --server PATH --server-pid PID --session '$ID' --client TTY
 --client-pid PID --state DIRECTORY` form remains available for fixtures.
@@ -987,21 +1008,36 @@ being dragged) and removes it when it stops. With no map running (no file, or it
 writer's pid gone) `cards` prints `no map is running for this session` on stderr and
 exits 1.
 
-`tireless-watcher place <window> --right-of <origin>` asks the map to put the card of
-`<window>` beside the card of `<origin>`. Both are window IDs (`@3`); the command
-sets the window option `@tw-place` to `right-of:<origin>` on `<window>` and exits 0
-(1 if either is not a window ID, or the window does not exist). The map reads the
-option in its once-a-second read, places the card the way it places a new
-`@tw-origin` window (to the right of the origin's card, down to a free spot, keeping
-the card's own size), saves, and unsets the option. A request the map cannot apply (an
-origin that is not on the map) is cleared without moving anything. Moves Bob makes
-afterwards stand. With no map running the option waits, and the next map applies it.
-A script sees the move in `cards` a second or so later.
+`tireless-watcher place <window> --right-of|--left-of|--above|--below <origin> [--step right|left|up|down]`
+asks the map to put the card of `<window>` on that side of the card of `<origin>`. Both
+are window IDs (`@3`); the command sets the window option `@tw-place` to
+`<side>:<origin>` on `<window>` (`right-of:@1`, `below:@1`; with a `--step` other than the
+side's own, `below:@1/down`) and exits 0 (1 for a usage error, either not a window ID, or
+a window that does not exist). Flags may come first, and take their value after a space
+or an `=`. The map reads the option in its once-a-second read and places the card 4
+cells from the origin's card, keeping the card's own size:
+
+| Side | Where | When that spot is taken |
+|---|---|---|
+| `--right-of` | to its right, level with its top (where a new `@tw-origin` window goes) | steps down |
+| `--left-of` | to its left, level with its top | steps down |
+| `--below` | under it, level with its left edge | steps right, so cards line up in a row under it |
+| `--above` | over it, level with its left edge (the card's bottom 4 cells above the origin's top) | steps right |
+
+`--step` names another way to step (`right`, `left`, `up` or `down`), by the card's own
+width or height plus the gap until it overlaps no card. Left and above may land at
+negative world cells; the layout keeps them. The map then saves and unsets the option.
+A request the map cannot apply (an origin that is not on the map, or a value it does not
+read) is cleared without moving anything. Moves Bob makes afterwards stand. With no map
+running the option waits, and the next map applies it. A script sees the move in
+`cards` a second or so later.
 
 ```sh
 w=$(tmux new-window -d -P -F '#{window_id}' 'cmd')
 tireless-watcher place "$w" --right-of "$(tmux display -p -t "$TMUX_PANE" '#{window_id}')"
-sleep 2; tireless-watcher cards | grep "^$w "
+v=$(tmux new-window -d -P -F '#{window_id}' 'cmd')
+tireless-watcher place "$v" --below "$w"     # under $w; a second one steps right along the row
+sleep 2; tireless-watcher cards | grep -e "^$w " -e "^$v "
 ```
 
 ## Harness hooks
@@ -1054,7 +1090,11 @@ The whole contract is in [interface.md](interface.md), "Sleeping".
 `--print-hooks claude` prints settings entries for Claude Code; `--print-hooks codex`
 prints native TOML hooks and a legacy `notify` alternative. Each includes removal instructions. These commands
 only print: merge the entries yourself, preserving existing hooks/notifiers.
-No harness configuration is read or changed.
+No harness configuration is read or changed. Each printed command is guarded,
+`command -v tireless-watcher >/dev/null && tireless-watcher hook … || true`, so a harness
+whose config still names the hook after the binary has gone runs a quiet no-op that exits 0
+rather than failing at every event. The legacy `notify` array runs no shell, so it has no guard:
+remove it with the binary.
 
 As checked against the harness docs on 2026-11-22: Claude's UserPromptSubmit and
 PreToolUse report work, Stop reports done, and Notification reports wait for
@@ -1103,3 +1143,36 @@ cards (a window-wide note repeats on its panes). When a state's report has no st
 text, its note is the window's headline and reaches the far card and the title bar too. Notes have controls stripped, whitespace squeezed and are capped at
 80 cells; a box drops repository/command lines before the note. Direct setters
 may set or clear `@tw_note` in the same way as `@tw_status`.
+
+## Uninstalling
+
+`tireless-watcher uninstall [--dry-run] [--state DIR] [--socket NAME | --server PATH]`
+(`-L`/`-S` work too) removes what the tool made, and prints what only you can remove.
+`--dry-run` lists both and removes nothing.
+
+- **On one tmux server**, the one in `$TMUX` (or the one named, or tmux's default socket
+  outside tmux): every host session the tool left (a map killed under `remain-on-exit on`,
+  a launch that died half way), with its key table, and every host key table whose session
+  has gone. Each is matched by the marker it was created with and its exact ID, never by a
+  name: a session is the tool's only when its `TW_MAP_HOST` record holds up against this
+  server's PID, or (with no record) its `TW_MAP_SCOPE` marker is a scope this server could
+  have made; a lone table only when it is named `tw-map-<24 hex>`, no session of that name
+  is live, and it binds exactly `Any send-keys`. A session or table that only looks like
+  one of these is left alone. On another server, run it again with `--socket`/`--server`.
+- **In the state directory** (`~/.local/state/tireless-watcher/`, `$XDG_STATE_HOME`'s, or
+  `--state`'s), only what has the shape the tool gives it: the scope locks
+  (`<24 hex>.lock`), each layout directory (`layouts/<64 hex>/`) that holds only the map's
+  own files (`layout.json`, `cards.json`, and its `layout.pre-cards-*.json` and
+  `layout-invalid-*.json` backups), and the glance files (`glance/<server PID>/%<pane>`,
+  and a `%<pane>.tmp` a writer left). Then each of those directories that is left empty,
+  then the state directory itself if it is left empty. Anything else there, look-alikes
+  included (`layouts/notes/`, a layout directory holding a file of yours), is kept and
+  named, so a `--state` that names one of your own directories loses nothing of yours.
+  It reports only removals it made: a second run says nothing of the tool's was there.
+- It **refuses**, removing nothing, while a map runs on that server (quit it: `>`, then
+  `q`, then Enter) or while another process holds a lock in the state directory (a map on
+  another server, or a launch in progress). If tmux does not answer in time it stops with
+  nothing more removed and says to try again: a timeout says nothing about what is there.
+- Then it **prints** the binary's path, the binding line (`--print-binding`'s) and the
+  harness hook entries (Claude Code's and Codex's), with the files each usually lives in,
+  naming those that mention `tireless-watcher`. It reads those files and changes none.

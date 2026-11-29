@@ -136,6 +136,7 @@ func (m *Model) index(t *Tile) int {
 // click never waits on tmux. A window that has gone meanwhile is no error: the map
 // reads tmux again and the card goes.
 func (m *Model) selectAndRaise(t *Tile) {
+	m.rememberLeaving(m.selected(), t)
 	if m.HostSession != "" {
 		m.selectQueued = t.ID
 	}
@@ -152,6 +153,7 @@ func (m *Model) selectAndRaise(t *Tile) {
 // deselect leaves no window selected: keys go nowhere and the whole canvas is free.
 func (m *Model) deselect() {
 	m.set = nil
+	m.rememberLeaving(m.selected(), nil)
 	if m.Selected >= 0 {
 		m.Selected = -1
 		m.viewing = viewState{} // a view with nothing selected has no card to stay on

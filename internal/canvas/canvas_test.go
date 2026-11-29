@@ -99,6 +99,10 @@ type harness struct {
 	rows                   uint16 // the invoking client's height; 0 means 53
 	mu                     sync.Mutex
 	output                 strings.Builder
+	// The last mouse press sgr sent: tmux 3.4's click timer (sgr, mouse_pty_test.go).
+	pressed    bool
+	lastButton int
+	lastPress  time.Time
 }
 
 func (h *harness) text() string { h.mu.Lock(); defer h.mu.Unlock(); return h.output.String() }
@@ -225,7 +229,10 @@ func newHarnessSized(t *testing.T, colour bool, rows uint16) *harness {
 	}
 	h := &harness{rows: rows, scratch: scratch, state: filepath.Join(scratch, "state"), helper: filepath.Join(scratch, "helper")}
 	h.c.Server = tmux.Server{Socket: fmt.Sprintf("tw-canvas-test-%d-%d", os.Getpid(), time.Now().UnixNano())}
-	h.c.Session = h.must(t, "new-session", "-d", "-P", "-F", "#{session_id}", "-s", "fixture", "-x", "187", "-y", "53", "stty raw -echo; printf '\\033[?1000h\\033[?1002h\\033[?1003h\\033[?1006hINPUT_READY'; cat > "+quote(scratch+"/keys"))
+	// Named, not left to automatic-rename: tmux 3.4 renamed it from stty to cat at
+	// a later event, mid-test, and the saved layout's window names moved with it
+	// (TestNativeEntryAndBindingReturnEndToEnd on spectre, 2026-11-28).
+	h.c.Session = h.must(t, "new-session", "-d", "-P", "-F", "#{session_id}", "-s", "fixture", "-n", "cat", "-x", "187", "-y", "53", "stty raw -echo; printf '\\033[?1000h\\033[?1002h\\033[?1003h\\033[?1006hINPUT_READY'; cat > "+quote(scratch+"/keys"))
 	t.Cleanup(func() {
 		if e := h.c.Server.Discard(); e != nil {
 			t.Error(e)
@@ -234,6 +241,10 @@ func newHarnessSized(t *testing.T, colour bool, rows uint16) *harness {
 	h.c.ServerPID = h.must(t, "display-message", "-p", "#{pid}")
 	h.must(t, "set-option", "-g", "remain-on-exit", "on")
 	h.must(t, "set-option", "-t", h.c.Session, "status", "off")
+	// The outer pty never answers tmux's terminal queries, so tmux 3.4 gives it no RGB
+	// feature and draws the map's truecolour cells in their nearest 256 colours (client_
+	// termfeatures on spectre, 2026-11-28). Bob's terminal answers; say so for this one.
+	h.must(t, "set-option", "-as", "terminal-features", ",xterm-256color:RGB")
 	h.windows = append(h.windows, h.must(t, "display-message", "-p", "-t", h.c.Session, "#{window_id}"))
 	for i := 1; i < 5; i++ {
 		cmd := "sleep 10000"

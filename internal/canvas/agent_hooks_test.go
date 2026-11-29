@@ -144,7 +144,7 @@ func TestPrintedClaudeHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for event, state := range map[string]string{"UserPromptSubmit": "work", "PreToolUse": "work", "Stop": "done"} {
-		if got := cfg.Hooks[event][0].Hooks[0].Command; got != "tireless-watcher hook "+state {
+		if got := cfg.Hooks[event][0].Hooks[0].Command; got != guarded("tireless-watcher hook "+state) {
 			t.Errorf("%s=%q", event, got)
 		}
 	}
@@ -171,7 +171,7 @@ func TestPrintedCodexHookIgnoresPayload(t *testing.T) {
 			t.Errorf("missing %s handler", event)
 		}
 	}
-	if !strings.Contains(b.String(), `command = "tireless-watcher hook wait permission"`) || !strings.Contains(b.String(), "/hooks") || !strings.Contains(b.String(), "Removal:") {
+	if !strings.Contains(b.String(), `command = "command -v tireless-watcher >/dev/null && tireless-watcher hook wait permission || true"`) || !strings.Contains(b.String(), "/hooks") || !strings.Contains(b.String(), "Removal:") {
 		t.Fatal("missing permission command, trust or removal instructions")
 	}
 
@@ -543,5 +543,58 @@ func TestHookSupersedesAWindowLevelReportAnOlderHookLeft(t *testing.T) {
 	reportHook([]string{"clear"})
 	if w := read(); w.Hook != KindNone || w.Note != "" || w.Speaker != "" {
 		t.Errorf("old noted wait then clear: window speaks %+v", w.Signals)
+	}
+}
+
+// TestPrintedHooksAreQuietWithoutTheBinary runs every printed hook command (Claude's
+// and Codex's native ones) through sh, once with no tireless-watcher on PATH, which
+// is how a harness sees them after an uninstall, and once with a stand-in. Without
+// the binary each must exit 0 and say nothing, as the hook does; with it, each must
+// still reach it with the same arguments (design note 2.8).
+func TestPrintedHooksAreQuietWithoutTheBinary(t *testing.T) {
+	var commands []string
+	for _, harness := range []string{"claude", "codex"} {
+		var b bytes.Buffer
+		if err := printHooks(&b, harness); err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(b.String(), "\n") {
+			line = strings.TrimSpace(line)
+			var cmd string
+			switch {
+			case strings.HasPrefix(line, `"command": `):
+				json.Unmarshal([]byte(strings.TrimPrefix(line, `"command": `)), &cmd)
+			case strings.HasPrefix(line, "command = "):
+				json.Unmarshal([]byte(strings.TrimPrefix(line, "command = ")), &cmd)
+			}
+			if cmd != "" {
+				commands = append(commands, cmd)
+			}
+		}
+	}
+	if len(commands) != 9 {
+		t.Fatalf("found %d hook commands, want 9 (5 Claude, 4 Codex): %q", len(commands), commands)
+	}
+	empty, stand := t.TempDir(), t.TempDir()
+	marker := filepath.Join(stand, "args")
+	if err := os.WriteFile(filepath.Join(stand, "tireless-watcher"), []byte("#!/bin/sh\nprintf '%s|' \"$@\" >> "+quote(marker)+"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range commands {
+		run := exec.Command("/bin/sh", "-c", cmd)
+		run.Env = []string{"PATH=" + empty}
+		if out, err := run.CombinedOutput(); err != nil || len(out) != 0 {
+			t.Errorf("without the binary, %q: %v %q", cmd, err, out)
+		}
+		os.Remove(marker)
+		run = exec.Command("/bin/sh", "-c", cmd)
+		run.Env = []string{"PATH=" + stand + ":/usr/bin:/bin"}
+		if out, err := run.CombinedOutput(); err != nil || len(out) != 0 {
+			t.Errorf("with the binary, %q: %v %q", cmd, err, out)
+		}
+		got, _ := os.ReadFile(marker)
+		if !strings.HasPrefix(string(got), "hook|") {
+			t.Errorf("with the binary, %q did not run it: %q", cmd, got)
+		}
 	}
 }

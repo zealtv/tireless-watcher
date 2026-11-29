@@ -55,7 +55,7 @@ func TestGlanceFileGivesAPaneItsGlance(t *testing.T) {
 	for i := range ws[0].Panes {
 		ws[0].Panes[i].readGlance()
 	}
-	g.apply(ws)
+	g.apply(ws, time.Now())
 	p := ws[0].Panes
 	if p[0].GlanceFar != ":htop;busy:◐ 3" || p[0].GlanceMid != "busy:◐ make" || p[0].Glance == nil || !p[0].GlanceFile {
 		t.Errorf("pane %%1: %+v", p[0])
@@ -81,7 +81,7 @@ func TestGlanceFileIsReadAgainOnlyWhenItChanges(t *testing.T) {
 	g := glanceFiles{dir: dir}
 	read := func() Pane {
 		ws := glanceFileWindows(Pane{ID: "%1"})
-		g.apply(ws)
+		g.apply(ws, time.Now())
 		return ws[0].Panes[0]
 	}
 	if p := read(); p.GlanceFar != ":one" {
@@ -114,7 +114,7 @@ func TestGlanceFilesThatMatchBothDraw(t *testing.T) {
 	writeGlanceFile(t, dir, "%2", ":htop\n")
 	g := glanceFiles{dir: dir}
 	ws := glanceFileWindows(Pane{ID: "%1"}, Pane{ID: "%2"})
-	g.apply(ws)
+	g.apply(ws, time.Now())
 	tile := &Tile{Panes: ws[0].Panes}
 	for i := range tile.Panes {
 		if tile.paneGlance(&tile.Panes[i]) == nil {
@@ -223,6 +223,69 @@ func TestGlanceRunScriptOnTheRealMap(t *testing.T) {
 	eventually(t, "the glance gone with its file", func() bool { s.sync(); _, _, ok := s.find("sleep ◐"); return !ok })
 }
 
+// scripts/glance-run's clean-up loop is never a child of the command it watches (review
+// L4, 2026-11-28): the command lists no child of its own, and one that reaps until no
+// child is left (an init-like wrapper) still ends. The loop still removes the file once
+// the command has gone, so kill -0 $$ still names it. No tmux: the script reads only
+// $TMUX and $TMUX_PANE.
+func TestGlanceRunLoopIsNotTheCommandsChild(t *testing.T) {
+	script, err := filepath.Abs("../../scripts/glance-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	xdg := t.TempDir()
+	file := filepath.Join(glanceFileDir(filepath.Join(xdg, "tireless-watcher"), "4321"), "%7")
+	run := func(t *testing.T, timeout time.Duration, args ...string) (pid int) {
+		t.Helper()
+		cmd := exec.Command(script, args...)
+		cmd.Env = append(os.Environ(), "TMUX=/tmp/tw-test,4321,0", "TMUX_PANE=%7", "XDG_STATE_HOME="+xdg)
+		var out strings.Builder
+		cmd.Stdout, cmd.Stderr = &out, &out
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		pid = cmd.Process.Pid
+		done := make(chan error, 1)
+		go func() { done <- cmd.Wait() }()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("%v: %v\n%s", args, err, out.String())
+			}
+		case <-time.After(timeout):
+			cmd.Process.Kill()
+			<-done
+			t.Fatalf("%v did not end within %v: it waits on a child", args, timeout)
+		}
+		eventually(t, "the glance file gone with the command", func() bool { _, e := os.Stat(file); return os.IsNotExist(e) })
+		return pid
+	}
+
+	t.Run("no child", func(t *testing.T) {
+		list := filepath.Join(t.TempDir(), "ps")
+		// Once the loop has settled, the command (the script's PID after the exec) lists
+		// every process; its only child may be that ps.
+		pid := run(t, 10*time.Second, "sh", "-c", `sleep 1.5; test -s "$2" && ps -A -o ppid= -o pid= -o command= >"$1"`, "sh", list, file)
+		b, err := os.ReadFile(list)
+		if err != nil {
+			t.Fatalf("the command did not list processes (was the glance file written?): %v", err)
+		}
+		for _, line := range strings.Split(string(b), "\n") {
+			if f := strings.Fields(line); len(f) > 2 && f[0] == fmt.Sprint(pid) && f[2] != "ps" {
+				t.Errorf("the command has a child, the clean-up loop: %s", line)
+			}
+		}
+	})
+
+	t.Run("a reaper ends", func(t *testing.T) {
+		if _, err := exec.LookPath("perl"); err != nil {
+			t.Skip("perl unavailable")
+		}
+		// wait() until no child is left, as tini or an init does.
+		run(t, 5*time.Second, "perl", "-e", "1 while wait() != -1")
+	})
+}
+
 // docs/glance-file.md is the code's: its path block, run in sh with a pane's $TMUX and
 // $TMUX_PANE, names the file the map reads for that pane; its example file draws the
 // badge line and rows the page says; and glance.md links it.
@@ -282,7 +345,7 @@ func TestGlanceFileOlderThanTheServerIsIgnored(t *testing.T) {
 	}
 	g := glanceFiles{dir: dir, since: start}
 	ws := glanceFileWindows(Pane{ID: "%1"}, Pane{ID: "%2"})
-	g.apply(ws)
+	g.apply(ws, time.Now())
 	if p := ws[0].Panes[0]; p.Glance != nil {
 		t.Errorf("drew a file older than the server: %+v", p)
 	}

@@ -106,10 +106,12 @@ type glanceEntry struct {
 }
 
 // glance is a pane's two options, parsed. far is the badge line, mid the list;
-// midMore counts the list's rows beyond the glanceMidRows kept.
+// midMore counts the list's rows beyond the glanceMidRows kept. age is a stale glance
+// file's age (Pane.GlanceAge), drawn dim after the badges on the box's head row.
 type glance struct {
 	far, mid []glanceEntry
 	midMore  int
+	age      string
 }
 
 // parseGlance reads the two options. nil when neither holds an entry, so a pane
@@ -235,6 +237,9 @@ func (p *Pane) readGlance() {
 	if p.GlanceFar != "" || p.GlanceMid != "" {
 		p.Glance = parseGlance(p.GlanceFar, p.GlanceMid)
 	}
+	if p.Glance != nil && p.GlanceFile {
+		p.Glance.age = p.GlanceAge
+	}
 }
 
 // paneGlance is the glance pane p shows. A dead pane's is left out, its program is
@@ -296,7 +301,7 @@ func withGlance(lines []paneLine, g *glance, full bool) []paneLine {
 	}
 	out := make([]paneLine, 0, len(lines)+1+len(g.mid)+1)
 	if len(g.far) > 0 {
-		out = append(out, paneLine{role: roleGlanceHead, g: g})
+		out = append(out, paneLine{role: roleGlanceHead, g: g, text: g.age}) // a box's head row says a stale file's age
 	}
 	for _, ln := range lines {
 		switch {
@@ -383,21 +388,38 @@ func (t *Tile) putGlance(x, y, width int, prefix string, ln paneLine, first bool
 		}
 		t.putGlanceEntry(at, y, end, &e, false, first, false, look, bg)
 	case roleGlanceHead:
+		// A stale file's age (ln.text, "12m") follows the badges, dim. Its room is kept
+		// first, so badges drop to make it, unless that would leave the first badge
+		// fewer than glanceAgeLeave cells: then the age goes instead.
+		age, ageW := ln.text, ansi.StringWidth(ln.text)
+		badgeEnd, drawn := end, at
+		if age != "" && end-at-ageW-1 >= glanceAgeLeave {
+			badgeEnd = end - ageW - 1
+		} else {
+			age = ""
+		}
 		for i := range ln.g.far {
 			if i > 0 {
 				at++ // a space between badges
 			}
-			if at >= end {
+			if at >= badgeEnd {
 				break
 			}
-			next := t.putGlanceEntry(at, y, end, &ln.g.far[i], true, true, i == 0, look, bg)
+			next := t.putGlanceEntry(at, y, badgeEnd, &ln.g.far[i], true, true, i == 0, look, bg)
 			if next < 0 {
 				break // this badge does not fit whole: it and the rest drop
 			}
-			at = next
+			at, drawn = next, next
+		}
+		if age != "" {
+			putString(&t.Cache, drawn+1, y, age, uv.Style{Fg: look.branch, Bg: bg}, end)
 		}
 	}
 }
+
+// glanceAgeLeave is the fewest cells a box's head row keeps for its badges when it
+// also draws a stale file's age.
+const glanceAgeLeave = 6
 
 // markSep is the cells between an entry's mark and its text: none when it has either
 // missing, or in a badge line when the text starts with a digit ("◐2"), else one.

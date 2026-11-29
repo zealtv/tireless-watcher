@@ -1,6 +1,7 @@
 package canvas
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -188,6 +189,14 @@ func cleanNote(note string) string {
 	return ansi.Truncate(strings.Join(strings.Fields(cleanTitle(ansi.Strip(note))), " "), noteCap, "…")
 }
 
+// guarded wraps each printed hook command, so that a harness whose config still names
+// the hook after the binary has gone (uninstall leaves config to the user) runs a
+// quiet no-op that exits 0, as the hook itself always does, instead of failing at
+// every event (design note 2.8).
+func guarded(command string) string {
+	return "command -v tireless-watcher >/dev/null && " + command + " || true"
+}
+
 // printHooks only prints; it never reads or writes a harness's configuration.
 // Fixed commands avoid interpreting harness payloads (which may contain prompt text).
 func printHooks(w io.Writer, harness string) error {
@@ -203,14 +212,20 @@ func printHooks(w io.Writer, harness string) error {
 		}
 		events := map[string][]event{}
 		for name, state := range map[string]string{"UserPromptSubmit": "work", "PreToolUse": "work", "Stop": "done"} {
-			events[name] = []event{{Hooks: []hook{{"command", "tireless-watcher hook " + state}}}}
+			events[name] = []event{{Hooks: []hook{{"command", guarded("tireless-watcher hook " + state)}}}}
 		}
 		events["Notification"] = []event{
-			{Matcher: "^permission_prompt$", Hooks: []hook{{"command", "tireless-watcher hook wait permission"}}},
-			{Matcher: "^(elicitation_dialog|elicitation_url_dialog|agent_needs_input)$", Hooks: []hook{{"command", "tireless-watcher hook wait 'input needed'"}}},
+			{Matcher: "^permission_prompt$", Hooks: []hook{{"command", guarded("tireless-watcher hook wait permission")}}},
+			{Matcher: "^(elicitation_dialog|elicitation_url_dialog|agent_needs_input)$", Hooks: []hook{{"command", guarded("tireless-watcher hook wait 'input needed'")}}},
 		}
-		data, _ := json.MarshalIndent(map[string]any{"hooks": events}, "", "  ")
-		fmt.Fprintf(w, "Merge these entries into the hooks object in ~/.claude/settings.json. Keep existing hooks.\nRequires tireless-watcher on PATH.\n\n```json\n%s\n```\n\nRemoval: remove only the hook entries whose command starts with tireless-watcher hook; keep other hooks.\nNotification uses notification_type: permission_prompt means approval, idle_prompt means a completed idle turn and is ignored. Permission notifications can take about six seconds. Stop reports done; no crash or usage-limit hook is installed.\n", data)
+		// No HTML escaping: the guard's > and && must read as written, not \u003e.
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(map[string]any{"hooks": events})
+		data := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
+		fmt.Fprintf(w, "Merge these entries into the hooks object in ~/.claude/settings.json. Keep existing hooks.\nRequires tireless-watcher on PATH.\n\n```json\n%s\n```\n\nRemoval: remove only the hook entries whose command runs tireless-watcher hook; keep other hooks. tireless-watcher uninstall lists what else to remove.\nNotification uses notification_type: permission_prompt means approval, idle_prompt means a completed idle turn and is ignored. Permission notifications can take about six seconds. Stop reports done; no crash or usage-limit hook is installed.\n", data)
 	case "codex":
 		fmt.Fprintln(w, `Merge this into ~/.codex/config.toml (requires tireless-watcher on PATH).
 Codex 0.169.0: use these native lifecycle hooks for work, permission wait and done.
@@ -222,7 +237,7 @@ Codex 0.169.0: use these native lifecycle hooks for work, permission wait and do
 			{"PermissionRequest", "tireless-watcher hook wait permission"},
 			{"Stop", "tireless-watcher hook done"},
 		} {
-			fmt.Fprintf(w, "\n[[hooks.%s]]\n[[hooks.%s.hooks]]\ntype = \"command\"\ncommand = %q\n", event.name, event.name, event.command)
+			fmt.Fprintf(w, "\n[[hooks.%s]]\n[[hooks.%s.hooks]]\ntype = \"command\"\ncommand = %q\n", event.name, event.name, guarded(event.command))
 		}
 		fmt.Fprintln(w, "```"+`
 

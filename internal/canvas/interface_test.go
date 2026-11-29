@@ -318,7 +318,7 @@ func TestGarbageOriginPlaceAndFocusAreIgnored(t *testing.T) {
 			t.Errorf("@tw-parent %q gave the tree %q, want @2>@1", v, got)
 		}
 	}
-	for _, v := range []string{"", "garbage", "right-of:", "right-of:@", "right-of:x", "left-of:@1", "right-of:@1;@2", "@1", "right-of:%1"} {
+	for _, v := range []string{"", "garbage", "right-of:", "right-of:@", "right-of:x", "beside:@1", "right-of:@1;@2", "@1", "right-of:%1", "below:@1/", "below:@1/sideways", "below:@1/down/up", "Below:@1", "above :@1", ":@1"} {
 		if got := placeTarget(v); got != "" {
 			t.Errorf("@tw-place %q named %q", v, got)
 		}

@@ -6,9 +6,11 @@
 #   scripts/glance-run make test
 #   scripts/glance-run htop
 #
-# While the command runs, its box reads `make ◐ 2m` over the command line and the time
-# it started. The file goes when the command ends (and on Ctrl-C, a hangup or a kill). Outside
-# tmux it only runs the command.
+# While the command runs, its box reads `make ◐ 2m`, the command line (only when the command
+# has arguments) and the time it started. The command replaces this script (exec), so tmux
+# names the window after the command, not after sh. A small background loop watches the
+# command's process and removes the file within about a second of its ending, however it
+# ends (normal exit, Ctrl-C, a hangup or a kill). Outside tmux it only runs the command.
 
 [ $# -gt 0 ] || { echo "usage: glance-run command [args...]" >&2; exit 2; }
 
@@ -20,17 +22,18 @@ if [ -n "$TMUX" ] && [ -n "$TMUX_PANE" ]; then
 	mkdir -p "$dir" && file="$dir/$TMUX_PANE"
 fi
 
+command -v "$1" >/dev/null 2>&1 || { echo "glance-run: $1: command not found" >&2; exit 127; }
+[ -n "$file" ] || exec "$@"
+
 name=$(basename "$1" | tr -d ';:')
 line=$(printf '%s ' "$@" | tr ';' ',')
+line=${line% }
 started=$(date +%H:%M)
 began=$(date +%s)
 
 # publish TEXT writes the whole file at once (a rename), so the map never reads half of it.
-publish() {
-	[ -n "$file" ] || return 0
-	printf '%s\n' "$1" >"$file.tmp" && mv -f "$file.tmp" "$file"
-}
-clear_glance() { [ -n "$file" ] && rm -f "$file" "$file.tmp"; }
+publish() { printf '%s\n' "$1" >"$file.tmp" && mv -f "$file.tmp" "$file"; }
+clear_glance() { rm -f "$file" "$file.tmp"; }
 
 took() { # the time since began, as 42s, 3m or 2h05
 	s=$(($(date +%s) - began))
@@ -39,27 +42,35 @@ took() { # the time since began, as 42s, 3m or 2h05
 	else printf '%dh%02d\n' $((s / 3600)) $((s % 3600 / 60)); fi
 }
 
-running() {
-	printf ':%s;busy:◐ %s\nquiet:%s\nquiet:since %s' "$name" "$(took)" "$line" "$started"
+running() { # called with the command line; its row shows only when there are arguments
+	printf ':%s;busy:◐ %s' "$name" "$(took)"
+	[ $# -gt 1 ] && printf '\nquiet:%s' "$line"
+	printf '\nquiet:since %s' "$started"
 }
 
 clear_glance # an earlier run that died may have left one
-publish "$(running)"
-# Keep the time fresh, writing only when it changes. Quiet, and gone with this script.
-(
-	last=
-	while sleep 5; do
-		kill -0 $$ 2>/dev/null || exit 0
-		now=$(running)
+publish "$(running "$@")"
+
+# The command replaces this shell (exec below) and keeps its PID, so no trap here can run
+# when it ends. This loop does the clean-up instead: each second it checks the PID, and it
+# ignores HUP and INT so a hangup or Ctrl-C that reaches the whole process group still
+# leaves it to remove the file. It refreshes the time every fifth second, writing only
+# when the text changes. Its output goes nowhere, so a pipe the command writes to closes
+# when the command does. It is started twice removed, ( ( … ) & ), so the outer subshell
+# exits at once and the loop is never the command's child: a command that waits for all
+# its children (an init-like wrapper, anything that reaps until none are left) would
+# otherwise wait on the loop forever while the loop waits on it. $$ stays this script's
+# PID, the command's after the exec, in every subshell.
+( (
+	trap '' HUP INT
+	last= n=0
+	while sleep 1; do
+		kill -0 $$ 2>/dev/null || { clear_glance; exit 0; }
+		n=$((n + 1))
+		[ $((n % 5)) -eq 0 ] || continue
+		now=$(running "$@")
 		[ "$now" = "$last" ] || { publish "$now"; last=$now; }
 	done
-) </dev/null &
-ticker=$!
-trap 'kill "$ticker" 2>/dev/null; wait "$ticker" 2>/dev/null; clear_glance' EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+) </dev/null >/dev/null 2>&1 & )
 
-"$@"
-status=$?
-exit "$status"
+exec "$@"

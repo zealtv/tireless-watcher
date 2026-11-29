@@ -18,8 +18,8 @@ import (
 
 // Scripts reach the running map through tmux and one file, never a socket:
 //
-//   - `place <window> --right-of <origin>` sets the window option @tw-place on the
-//     server in $TMUX. The map reads it in its one-second read, places the card the
+//   - `place <window> --right-of|--left-of|--above|--below <origin> [--step <way>]`
+//     sets the window option @tw-place on the server in $TMUX. The map reads it in its one-second read, places the card the
 //     way it places a new @tw-origin window, and unsets it. With no map running the
 //     option waits for the next one.
 //   - `cards [--json]` reads cards.json, which the running map keeps beside its
@@ -42,43 +42,71 @@ func scriptServer(env string) (tmux.Server, error) {
 	return tmux.Server{Path: strings.Join(parts[:len(parts)-2], ",")}, nil
 }
 
-// parsePlace reads `place <window> --right-of <origin>` (the flag may come first).
-func parsePlace(args []string) (window, origin string, err error) {
-	const usage = "usage: tireless-watcher place <window> --right-of <origin>   (window IDs, like @3)"
+// placeRequest is what a @tw-place value asks: the card goes on side of origin's
+// card, stepping way step while that spot is taken.
+type placeRequest struct {
+	origin string
+	side   placeSide
+	step   placeStep
+}
+
+// value is the request as @tw-place holds it: `<side>:@N`, with `/<step>` only when
+// the step is not the side's own.
+func (r placeRequest) value() string {
+	v := string(r.side) + ":" + r.origin
+	if r.step != r.side.defaultStep() {
+		v += "/" + string(r.step)
+	}
+	return v
+}
+
+const placeUsage = "usage: tireless-watcher place <window> --right-of|--left-of|--above|--below <origin> [--step right|left|up|down]   (window IDs, like @3)"
+
+// parsePlace reads `place <window> --<side> <origin> [--step <way>]`; flags may come
+// first, and take their value after a space or an =.
+func parsePlace(args []string) (window string, r placeRequest, err error) {
 	var rest []string
 	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case a == "--right-of":
-			if i+1 >= len(args) || origin != "" {
-				return "", "", errors.New(usage)
+		name, val, eq := strings.Cut(args[i], "=")
+		flag, isFlag := strings.CutPrefix(name, "--")
+		if !isFlag {
+			rest = append(rest, args[i])
+			continue
+		}
+		if !eq {
+			if i+1 >= len(args) {
+				return "", r, errors.New(placeUsage)
 			}
 			i++
-			origin = args[i]
-		case strings.HasPrefix(a, "--right-of="):
-			if origin != "" {
-				return "", "", errors.New(usage)
-			}
-			origin = strings.TrimPrefix(a, "--right-of=")
+			val = args[i]
+		}
+		switch {
+		case flag == "step" && r.step == "" && placeStep(val).known():
+			r.step = placeStep(val)
+		case placeSide(flag).known() && r.side == "" && val != "":
+			r.side, r.origin = placeSide(flag), val
 		default:
-			rest = append(rest, a)
+			return "", r, errors.New(placeUsage)
 		}
 	}
-	if len(rest) != 1 || origin == "" {
-		return "", "", errors.New(usage)
+	if len(rest) != 1 || r.side == "" {
+		return "", r, errors.New(placeUsage)
+	}
+	if r.step == "" {
+		r.step = r.side.defaultStep()
 	}
 	window = rest[0]
-	if !id(window, '@') || !id(origin, '@') {
-		return "", "", fmt.Errorf("window and origin must be window IDs like @3, got %q and %q", window, origin)
+	if !id(window, '@') || !id(r.origin, '@') {
+		return "", r, fmt.Errorf("window and origin must be window IDs like @3, got %q and %q", window, r.origin)
 	}
-	if window == origin {
-		return "", "", fmt.Errorf("a card cannot sit beside itself (%s)", window)
+	if window == r.origin {
+		return "", r, fmt.Errorf("a card cannot sit beside itself (%s)", window)
 	}
-	return window, origin, nil
+	return window, r, nil
 }
 
 func runPlace(args []string) error {
-	window, origin, err := parsePlace(args)
+	window, r, err := parsePlace(args)
 	if err != nil {
 		return err
 	}
@@ -86,26 +114,39 @@ func runPlace(args []string) error {
 	if err != nil {
 		return err
 	}
-	return requestPlace(server, window, origin)
+	return requestPlace(server, window, r)
 }
 
 // requestPlace sets the option on window; tmux refuses a window that does not exist.
-func requestPlace(server tmux.Server, window, origin string) error {
-	_, err := server.Run("set-option", "-w", "-t", window, placeOption, placeRightOf+origin)
+func requestPlace(server tmux.Server, window string, r placeRequest) error {
+	_, err := server.Run("set-option", "-w", "-t", window, placeOption, r.value())
 	return err
+}
+
+// parsePlaceValue reads a @tw-place value, `<side>:@N` or `<side>:@N/<step>`; ok is
+// false for a value this build does not understand.
+func parsePlaceValue(value string) (r placeRequest, ok bool) {
+	s, rest, _ := strings.Cut(strings.TrimSpace(value), ":")
+	origin, way, stepped := strings.Cut(rest, "/")
+	r = placeRequest{origin: origin, side: placeSide(s), step: placeSide(s).defaultStep()}
+	if stepped {
+		r.step = placeStep(way)
+	}
+	if !r.side.known() || !r.step.known() || !id(origin, '@') {
+		return placeRequest{}, false
+	}
+	return r, true
 }
 
 // placeTarget is the origin window a @tw-place value names, or "" for a value this
 // build does not understand.
 func placeTarget(value string) string {
-	if o, ok := strings.CutPrefix(strings.TrimSpace(value), placeRightOf); ok && id(o, '@') {
-		return o
-	}
-	return ""
+	r, _ := parsePlaceValue(value)
+	return r.origin
 }
 
-// applyPlacements moves each card whose window carries @tw-place beside the card
-// that names, the way a new @tw-origin window is placed. A card's own size, and
+// applyPlacements moves each card whose window carries @tw-place to the side of the
+// card that names (right-of the way a new @tw-origin window is placed). A card's own size, and
 // every tmux window's, stay as they were; Bob's moves after this stand. It returns
 // the windows whose option to unset (every request is spent once read, understood or
 // not, or a bad one would come back each second and undo Bob's moves), and whether
@@ -120,12 +161,12 @@ func (m *Model) applyPlacements(windows []window) (spent []string, moved bool) {
 			continue // the map's own window, or one it does not draw: leave the option
 		}
 		spent = append(spent, w.ID)
-		parent := m.mappedTile(placeTarget(w.Place))
+		r, _ := parsePlaceValue(w.Place)
+		parent := m.mappedTile(r.origin)
 		if parent == nil || parent == t {
 			continue
 		}
-		t.Layout.Geometry.Position = rightOf(parent)
-		m.clearOverlaps(t)
+		m.placeBeside(t, parent, r.side, r.step)
 		t.NewSpot = false
 		t.born = time.Time{} // a late @tw-origin must not take the card from where it was asked to go
 		t.Dirty, m.Dirty, moved = true, true, true

@@ -116,6 +116,10 @@ func start(args []string) error {
 		fmt.Fprintln(os.Stdout, "tireless-watcher: install tmux, then run tireless-watcher in a terminal")
 		return nil
 	}
+	// Before anything touches a server: an older tmux lacks what the launch needs.
+	if err := checkTmuxVersion(); err != nil {
+		return err
+	}
 	if state == "" {
 		var err error
 		state, err = defaultStateDir()

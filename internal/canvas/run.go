@@ -15,6 +15,16 @@ import (
 )
 
 func Run(args []string) error {
+	if len(args) == 1 {
+		switch args[0] {
+		case "--help", "-help", "-h", "help":
+			printHelp(os.Stdout)
+			return nil
+		case "--version", "-version", "version":
+			printVersion(os.Stdout)
+			return nil
+		}
+	}
 	if len(args) > 1 && args[0] == "hook" && args[1] == "await-jobs" {
 		awaitJobs(args[2:])
 		return nil
@@ -28,6 +38,12 @@ func Run(args []string) error {
 	}
 	if len(args) > 0 && args[0] == "glance-path" {
 		return runGlancePath(args[1:], os.Stdout)
+	}
+	if len(args) > 0 && args[0] == "uninstall" {
+		return runUninstall(args[1:], os.Stdout)
+	}
+	if len(args) > 0 && args[0] == "glance-check" {
+		return runGlanceCheck(args[1:], os.Stdout)
 	}
 	if len(args) > 0 && args[0] == "cards" {
 		return runCards(args[1:], os.Stdout)
@@ -121,7 +137,8 @@ func Run(args []string) error {
 	if e != nil || marker != instance {
 		return fmt.Errorf("host ownership mismatch")
 	}
-	colourProfile = lipgloss.ColorProfile()
+	colourProfile = colourFloor(lipgloss.ColorProfile(), os.Getenv)
+	lipgloss.SetColorProfile(colourProfile)
 	asciiMarks = os.Getenv("TW_MARKS") == "ascii"
 	if e := installWakeHook(c.Server, hostSession, instance); e != nil {
 		return e

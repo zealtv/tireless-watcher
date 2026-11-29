@@ -166,6 +166,8 @@ func TestRenameStoresEveryNameLiterally(t *testing.T) {
 	m, _ := popupModel(t, h, t.TempDir())
 	target := h.windows[1]
 	marker := filepath.Join(h.scratch, "ran")
+	// A window outside the map's session, renamed by hand for comparison.
+	hand := h.must(t, "new-session", "-d", "-P", "-F", "#{window_id}", "-s", "hand", "sleep 10000")
 	for _, name := range []string{
 		"plain", "-x", "--", "a b  c", "a#b", "#{pid}", "#(touch " + marker + ")", "#", "##", "x##y",
 		"#[fg=red]z", "##[x", "界 name 🪡", "ends with space ", " leads", "a,b}", "$HOME `date`",
@@ -176,8 +178,16 @@ func TestRenameStoresEveryNameLiterally(t *testing.T) {
 		if msg := cmd(); msg.(tileOpDone).err != nil {
 			t.Fatalf("rename to %q: %v", name, msg.(tileOpDone).err)
 		}
-		if got := h.windowNames(t)[target]; got != name {
-			t.Fatalf("typed %q, tmux stored %q", name, got)
+		want := name
+		if !strings.Contains(name, "#") {
+			// With no # the map sends the name as typed, so it gets what a hand-typed
+			// rename-window gets. tmux 3.4 stores a $ escaped as \$ (Linux Mint 22.3,
+			// 2026-11-28); tmux 3.7b stores it as typed.
+			h.must(t, "rename-window", "-t", hand, "--", name)
+			want = unquoteFormat(strings.TrimSuffix(h.must(t, "display-message", "-p", "-t", hand, "#{q:window_name}."), "."))
+		}
+		if got := h.windowNames(t)[target]; got != want {
+			t.Fatalf("typed %q, tmux stored %q, a hand-typed rename stores %q", name, got, want)
 		}
 	}
 	time.Sleep(300 * time.Millisecond) // a #( command would have run by now

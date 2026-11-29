@@ -85,6 +85,8 @@ type Model struct {
 	Viewport               Viewport
 	Selected               int             // the selected card's index in Tiles, or -1 for none
 	set                    map[string]bool // the selection set: window IDs beside the primary (set.go)
+	recent                 []string        // window IDs selected before the current one, latest last (b, jump.go)
+	attn                   attnMark        // where the last a left the selection (jump.go)
 	Away, Dirty            bool            // Away: Bob's client shows another tmux window, so the map is not on screen
 	Silence                time.Duration   // quiet time that counts as silent; zero turns it off
 	shown                  string          // the window Bob's client shows
@@ -111,6 +113,8 @@ type Model struct {
 	clock                  func() time.Time // tests may replace it; nil means time.Now
 	onEnter                func(*Tile)      // tests observe native entry without a tmux host
 	stepAt                 time.Time        // when the wheel last zoomed a step
+	wheelAt                time.Time        // when the last wheel event reached wheelNav
+	wheelSideways          bool             // the current wheel burst's axis (wheelAxisLock, zoom.go)
 	selectQueued           string           // a window to make current in Bob's session, after this event's redraw
 	pressAt, prevPressAt   time.Time        // when the latest mouse press arrived, and the one before it
 	entering               *Tile            // a card whose double-click entry waits out tmux's own double-click timer
@@ -225,8 +229,8 @@ func (m *Model) reconcileOnce() error {
 	if m.Away && m.tmenu.open {
 		m.closeTileMenu()
 	}
-	m.glanceFiles.apply(windows)
 	now := m.now()
+	m.glanceFiles.apply(windows, now)
 	wanted := map[string]window{}
 	for _, w := range windows {
 		if w.ID != m.Host {

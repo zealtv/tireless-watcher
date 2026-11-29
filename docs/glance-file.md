@@ -17,7 +17,9 @@ f=$(tireless-watcher glance-path)              # this pane ($TMUX_PANE)
 f=$(tireless-watcher glance-path -t %12)       # another pane: an agent writing for htop
 ```
 
-It prints the path the map reads for that pane and makes its directory. So the writer and the map
+It prints the path the map reads for that pane and makes its directory. To see how the map reads what
+you wrote there, `tireless-watcher glance-check [-t pane]` prints each entry as parsed, what is ignored
+and why, and the map's drawing of the pane's box and far card (read-only; it makes no directory). So the writer and the map
 agree on the state directory, and no one parses `$TMUX`. It exits 1 outside tmux; write nothing then.
 The path is the map's state directory + `glance/<server PID>/<pane ID>`, for example
 `~/.local/state/tireless-watcher/glance/23778/%12`. tmux never gives two panes of one server the same
@@ -83,6 +85,11 @@ the pane's command and directory lines, so a forgotten file hides what the pane 
   window's, its session's or a global value) draws the options, and its file is ignored.
 - A dead pane draws nothing. There is no expiry by age: an unchanging glance (nano editing one file) is
   still true. Delete the file to take the glance away.
+- **It shows the file's age** once the file is 5 minutes old, from its modification time and the map's
+  clock: the box's head row ends with it, dim, after the badges (`htop ◐3 12m`; then `2h`, `3d`),
+  and badges drop from the end to make its room. A far card's line does not show it. So a glance that
+  stopped changing says so; rewriting the file (even with the same text) makes it fresh again. There is no
+  protocol change: a writer that puts a clock time in its badge line may keep it, but need not.
 - It never writes, moves or deletes your file.
 
 ## 5. A worked example: wrap the program
@@ -92,10 +99,16 @@ it works for interactive programs too:
 
 ```sh
 scripts/glance-run make test     # box: "make ◐2m", the command line, "since 14:02"
-scripts/glance-run htop
+scripts/glance-run htop          # box: "htop ◐2m", "since 14:02" (no arguments, no command-line row)
 ```
 
-It writes the file from section 1 (by the `sh` fallback, so it runs without the binary on `$PATH`), updates the time taken every few seconds (writing only when the text
-changes) and removes the file when the command ends, is interrupted or killed. Read it as the template
+It writes the file from section 1 (by the `sh` fallback, so it runs without the binary on `$PATH`),
+then replaces itself with the command (`exec`), so the command keeps its PID and tmux names the
+window after it (`htop`, not `sh`). Because nothing of the script is left to run a trap, a small
+background loop does the clean-up: each second it checks that the command's PID still exists and
+removes the file when it does not, so the file goes within about a second of the command ending by a
+normal exit, Ctrl-C, a hangup or a kill. The loop ignores HUP and INT, so a signal sent to the whole
+process group still leaves it to clean up. Every fifth second it refreshes the time taken, writing
+only when the text changes. Read it as the template
 for a richer one: a wrapper for htop could read `ps` each few seconds and write the busiest processes as
 list rows; one for nano could write the file it edits and whether it is saved.

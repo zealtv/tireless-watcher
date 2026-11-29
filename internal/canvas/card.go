@@ -53,8 +53,11 @@ type Pane struct {
 	// when neither holds an entry. panesEqual compares the raw text, not the parse.
 	// GlanceFile says they came from the pane's glance file, not its options
 	// (glancefile.go): a file is the pane's own, so it is never taken for a window's value.
+	// GlanceAge is that file's age as its box's head row draws it ("12m"), "" while
+	// it is fresh (glanceAge); being text, it changes, and redraws, once a minute at most.
 	GlanceFar, GlanceMid string
 	GlanceFile           bool
+	GlanceAge            string
 	Glance               *glance
 }
 
